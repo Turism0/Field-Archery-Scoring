@@ -81,10 +81,14 @@ builder.Services.AddRateLimiter(o =>
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     // Callers on the home network (the test scripts, via Pi-hole straight to NPM) aren't limited.
     var exemptLan = rateConfig.GetValue("ExemptLan", true);
+    // Home's public IP (the test scripts reach the API through Cloudflare, so they arrive from it, not the LAN).
+    var exemptIps = (rateConfig.GetSection("ExemptIps").Get<string[]>() ?? [])
+        .Select(x => IPAddress.TryParse(x, out var a) ? a : null).OfType<IPAddress>().ToHashSet();
     void Policy(string name, int permits, TimeSpan window) => o.AddPolicy(name, ctx =>
     {
         var ip = ctx.Connection.RemoteIpAddress;
-        if (exemptLan && ip is not null && RateLimits.IsLan(ip)) return RateLimitPartition.GetNoLimiter("lan");
+        if (ip is not null && ((exemptLan && RateLimits.IsLan(ip)) || exemptIps.Contains(ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : ip)))
+            return RateLimitPartition.GetNoLimiter("exempt");
         return RateLimitPartition.GetSlidingWindowLimiter(ip?.ToString() ?? "unknown",
             _ => new SlidingWindowRateLimiterOptions { PermitLimit = permits, Window = window, SegmentsPerWindow = 3, QueueLimit = 0 });
     });

@@ -184,6 +184,10 @@ set_real_ip_from 2405:b500::/32;   set_real_ip_from 2405:8100::/32;  set_real_ip
 set_real_ip_from 2c0f:f248::/32;
 ```
 
+The test scripts reach the API through Cloudflare, so they arrive from home's public IP: put it in
+`appsettings.Production.json` on Odin as `"RateLimits": { "ExemptIps": [ "x.x.x.x" ] }` (the System tile shows "Your
+IP" – open it at home on Wi-Fi), or the tests hit 429.
+
 Check on your phone with Wi-Fi off: the app's System tile shows "Your IP"; it should be the phone's public IP, not a
 Cloudflare one. Also allow Odin's IIS port only from NPM (192.168.0.6) in Windows Defender Firewall.
 
