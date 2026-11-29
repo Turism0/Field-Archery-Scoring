@@ -13,11 +13,10 @@ const ROUTES: Record<TileId, { path: string; icon: string; match: string[] }> = 
   SCORE: { path: '/add', icon: '＋', match: ['add', 'new', 'grid', 'score', 'join', 'lobby', 'start', 'type'] },
   HISTORY: { path: '/history', icon: '☰', match: ['history', 'card', 'edit'] },
   STATS: { path: '/stats', icon: '★', match: ['stats'] },
-  HANDICAP: { path: '/handicap', icon: 'ⓘ', match: ['handicap'] },
+  HANDICAP: { path: '/handicap', icon: 'ⓘ', match: ['handicap', 'championships'] },
   EQUIPMENT: { path: '/equipment', icon: '🏹', match: ['equipment', 'bow', 'arrows'] },
   FRIENDS: { path: '/friends', icon: '☺', match: ['friends', 'friend', 'friendcard', 'offer'] },
   LOCATIONS: { path: '/map', icon: '📍', match: ['map', 'location'] },
-  CHAMPIONSHIPS: { path: '/championships', icon: '🏆', match: ['championships'] },
   ADMIN: { path: '/admin', icon: '⚙', match: ['admin'] },
   SYSTEM: { path: '/system', icon: '🔒', match: ['system'] },
 }

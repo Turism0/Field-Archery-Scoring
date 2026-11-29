@@ -70,7 +70,6 @@ export function Home() {
         sub={!signedIn ? 'Sign in to see the map of shoot locations'
           : similar > 0 ? `${plural(similar, 'private location')} with a similar public one to check`
           : 'Map of locations, your scorecards and stats at each'} onClick={() => go('/map')} />
-      case 'CHAMPIONSHIPS': return <Tile icon="🏆" title="Championships" sub={signedIn ? 'Nationals and 3D Championships: winning scores, trends and entries' : 'Sign in to see championship statistics'} onClick={() => go('/championships')} />
       case 'SYSTEM': return <Tile icon="🔒" title="System" sub="Versions, database and server status" onClick={() => go('/system')} />
       case 'ADMIN': return <Tile icon="⚙" title="Admin" badge={duplicates}
         sub={duplicates > 0 ? `${duplicates} possible duplicate location${duplicates === 1 ? '' : 's'} to check` : account?.role === 'OWNER' ? 'Accounts, admins and shoot locations' : 'Accounts and shoot locations'} onClick={() => go('/admin')} />

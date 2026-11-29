@@ -92,11 +92,17 @@ private val Classes = listOf(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HandicapCalculatorScreen(vm: HandicapCalculatorViewModel, onBack: () -> Unit, onOpenRound: (String) -> Unit = {}) {
+fun HandicapCalculatorScreen(
+    vm: HandicapCalculatorViewModel,
+    onBack: () -> Unit,
+    onOpenRound: (String) -> Unit = {},
+    /** 3.2.35 (Pete): the Championships tab (the results the multipliers are worked out from). */
+    champs: uk.co.fieldarcheryscoring.ui.JsonPageViewModel? = null,
+) {
     val model by vm.model.collectAsStateWithLifecycle()
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    val tabs = listOf("My handicap", "Multipliers", "Calculator")
+    val tabs = listOfNotNull("My handicap", "Multipliers", "Calculator", if (champs != null) "Championships" else null)
 
     Scaffold(
         topBar = {
@@ -105,7 +111,8 @@ fun HandicapCalculatorScreen(vm: HandicapCalculatorViewModel, onBack: () -> Unit
                     title = { Text("Handicaps") },
                     navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
                 )
-                PrimaryTabRow(selectedTabIndex = tab) {
+                // 3.2.35: scrollable, so four tabs fit on a phone.
+                androidx.compose.material3.PrimaryScrollableTabRow(selectedTabIndex = tab, edgePadding = 0.dp) {
                     tabs.forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) }) }
                 }
             }
@@ -118,6 +125,8 @@ fun HandicapCalculatorScreen(vm: HandicapCalculatorViewModel, onBack: () -> Unit
             val m = model
             if (tab == 0) {
                 MyHandicapTab(vm, onOpenRound)
+            } else if (tab == 3 && champs != null) {
+                ChampionshipsTab(champs, onMultipliers = { tab = 1 })
             } else if (m == null || (tab == 1 && m.base == null)) {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -130,7 +139,7 @@ fun HandicapCalculatorScreen(vm: HandicapCalculatorViewModel, onBack: () -> Unit
                     }
                 }
             } else if (tab == 1) {
-                MultipliersTab(vm, m)
+                MultipliersTab(vm, m, onChampionships = if (champs != null) ({ tab = 3 }) else null)
             } else {
                 CalculatorTab(vm, m)
             }
@@ -216,7 +225,7 @@ private fun MyHandicapTab(vm: HandicapCalculatorViewModel, onOpenRound: (String)
 
 /** The class multipliers for a handicap competition (score × multiplier), your bow and class highlighted. */
 @Composable
-private fun MultipliersTab(vm: HandicapCalculatorViewModel, m: HandicapModel) {
+private fun MultipliersTab(vm: HandicapCalculatorViewModel, m: HandicapModel, onChampionships: (() -> Unit)? = null) {
     val me by vm.me.collectAsStateWithLifecycle()
     Text(
         "For a handicap competition: each archer's score × the multiplier for their bow style and class. Highest wins.",
@@ -224,12 +233,16 @@ private fun MultipliersTab(vm: HandicapCalculatorViewModel, m: HandicapModel) {
     )
     ClassTable(highlight = me, bold = me?.bowStyle) { to -> m.multiplier(to)?.let { "%.2f".format(Locale.UK, it) } ?: "–" }
     Text(
-        "Each multiplier is the maximum score ÷ a typical score for that bow style and class – an average archer at recent NFAS " +
+        "Each multiplier is the maximum score ÷ a typical score for that bow style and class – an average archer at recent " +
             "Nationals and 3D Championships (paper faces and 3D averaged, results up to ${m.dataThroughYear}) – so a typical archer of " +
             "any class comes out at about the maximum. Big Game only. They change a little as new results come in each year.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+    // 3.2.35 (Pete): the results they come from.
+    if (onChampionships != null) {
+        androidx.compose.material3.TextButton(onClick = onChampionships) { Text("See the championship results") }
+    }
 }
 
 /** A score with a bow and class, × its multiplier, and the same performance for every bow style and class. */
@@ -278,7 +291,7 @@ private fun CalculatorTab(vm: HandicapCalculatorViewModel, m: HandicapModel) {
             color = MaterialTheme.colorScheme.primary)
         ClassTable(highlight = from, bold = from.bowStyle) { to -> "${m.convert(score.toDouble(), max, from, year, to = to).roundToInt()}" }
         Text(
-            "From the NFAS Nationals and 3D Championships since 2002 (paper faces and 3D targets averaged), up to " +
+            "From the Nationals and 3D Championships since 2002 (paper faces and 3D targets averaged), up to " +
                 "$year. Equal scores here mean the same standing among archers with that bow and class.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

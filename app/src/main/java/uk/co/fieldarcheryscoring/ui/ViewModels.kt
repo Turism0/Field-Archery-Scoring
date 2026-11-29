@@ -1024,11 +1024,15 @@ data class ClassChoice(val archerClass: ArcherClass, val ageGroup: AgeGroup) {
 
 /** Something loaded from the server: still loading, failed with a message, or ready. */
 /** 3.2.34: a page that's one server call ([fetch]): the Owner's System tile, Championships. */
-class JsonPageViewModel(private val fetch: suspend () -> org.json.JSONObject) : ViewModel() {
+class JsonPageViewModel(autoLoad: Boolean = true, private val fetch: suspend () -> org.json.JSONObject) : ViewModel() {
     private val _page = MutableStateFlow<Load<org.json.JSONObject>>(Load.Loading)
     val page: StateFlow<Load<org.json.JSONObject>> = _page.asStateFlow()
-    init { load() }
+    private var started = false
+    init { if (autoLoad) load() }
+    /** 3.2.35: the first time it's shown (the Championships tab needs signal; the rest of Handicaps doesn't). */
+    fun loadOnce() { if (!started) load() }
     fun load() {
+        started = true
         viewModelScope.launch {
             _page.value = Load.Loading
             _page.value = try { Load.Ready(fetch()) } catch (e: Exception) {

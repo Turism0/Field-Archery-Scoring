@@ -1,4 +1,4 @@
-import { Championships, SystemPage } from './ui/Info'
+import { SystemPage } from './ui/Info'
 import { render } from 'preact'
 import './styles.css'
 import { Toasts, useDesktop, useRoute } from './ui/common'
@@ -49,7 +49,7 @@ function Screen({ parts, q }: { parts: string[]; q: URLSearchParams }) {
     case 'map': return <><LocationMap pick={q.get('pick') ?? undefined} place={q.get('place') ?? undefined} move={q.get('move') === '1'} /></>
     case 'location': return <><LocationPageScreen id={parts[1]} /></>
     case 'edit': return <><EditRound id={parts[1]} /></>
-    case 'championships': return <><Championships /></>
+    case 'championships': return <><Handicaps /></>   // 3.2.35: now a tab under Handicaps
     case 'system': return <><SystemPage /></>
     case 'admin': return <>{parts[1] === 'duplicates' ? <AdminDuplicates /> : parts[1] === 'locations' ? <AdminLocations /> : parts[1] === 'handicap' ? <AdminHandicap /> : <Admin />}</>
     default: return desktop ? <Dashboard /> : <Home />

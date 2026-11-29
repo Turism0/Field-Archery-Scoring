@@ -106,8 +106,8 @@ button.plain { padding: 6px 0; border-radius: 8px; color: inherit; text-align: l
 button.plain.small { font-size: calc(14 * var(--k)); padding: 2px 0; }
 .num-big { font-size: calc(24 * var(--k)); font-weight: 700; }
 h3.section { margin: 8px 0 0; font-size: calc(17 * var(--k)); font-weight: 500; color: var(--primary); }
-.tabs { display: flex; position: sticky; top: calc(env(safe-area-inset-top) + 52px); z-index: 4; background: var(--surface); border-bottom: 1px solid var(--outline-v); }
-.tabs button { flex: 1; border-radius: 0; padding: 12px 4px; color: var(--muted); border-bottom: 3px solid transparent; }
+.tabs { display: flex; overflow-x: auto; scrollbar-width: none; position: sticky; top: calc(env(safe-area-inset-top) + 52px); z-index: 4; background: var(--surface); border-bottom: 1px solid var(--outline-v); }
+.tabs button { flex: 1 0 auto; white-space: nowrap; border-radius: 0; padding: 12px 10px; color: var(--muted); border-bottom: 3px solid transparent; }
 .tabs button.on { color: var(--primary); border-bottom-color: var(--primary); font-weight: 500; }
 .stats.four { grid-template-columns: repeat(4, 1fr); }
 .stats.two { grid-template-columns: repeat(2, 1fr); }

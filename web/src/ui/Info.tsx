@@ -62,14 +62,16 @@ function Trend({ points }: { points: { year: number; win: number; avg: number | 
   </svg>
 }
 
-export function Championships() {
+/** 3.2.35 (Pete): the Handicaps page's Championships tab (was its own Home tile in 3.2.34). */
+export function ChampionshipsTab({ onMultipliers }: { onMultipliers: () => void }) {
   const [data, retry] = useLoad(championships)
   const [champs, setChamps] = useState('NATIONALS')
   const [style, setStyle] = useState('')
   const [cls, setCls] = useState('G')
   return <>
-    <Bar title="Championships" />
-    <main><Loading load={data} retry={retry}>{(j: any) => {
+    <p>The class multipliers are worked out from these results: a typical archer of each bow style and class at the Nationals and 3D Championships. Statistics only – no names.</p>
+    <button class="outlined" style="align-self:flex-start" onClick={onMultipliers}>See the multipliers</button>
+    <Loading load={data} retry={retry}>{(j: any) => {
       const events = (j.events ?? []).filter((e: any) => e.champs === champs)
       const rows: Row[] = (j.classes ?? []).filter((r: Row) => r.champs === champs)
       const byStyle = Object.entries(rows.reduce((m: Record<string, number>, r) => ({ ...m, [r.style]: (m[r.style] ?? 0) + r.entries }), {})).sort((a, b) => b[1] - a[1])
@@ -101,6 +103,6 @@ export function Championships() {
           <Card title="Entries by bow style (all years)"><Bars items={byStyle.map(([s, n]) => [STYLE_NAME[s] ?? s, n])} /></Card>
         </>}
       </>
-    }}</Loading></main>
+    }}</Loading>
   </>
 }

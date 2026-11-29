@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks'
 import { HandicapChart } from './HandicapChart'
+import { ChampionshipsTab } from './Info'
 import { Bar, Card, Field, Select, Seg, Tabs, go, today, ukDate, useData } from './common'
 import { getProfile } from '../data/account'
 import { getModel, refreshModel } from '../data/handicap'
@@ -37,11 +38,12 @@ export function Handicaps() {
   return (
     <>
       <Bar title="Handicaps" />
-      <Tabs tabs={['My handicap', 'Multipliers', 'Calculator']} value={tab} onChange={setTab} />
+      <Tabs tabs={['My handicap', 'Multipliers', 'Calculator', 'Championships']} value={tab} onChange={setTab} />
       <main>
         {tab === 0 && <MyHandicap rounds={rounds ?? []} />}
-        {tab === 1 && <Multipliers model={model} me={me} />}
+        {tab === 1 && <Multipliers model={model} me={me} onChampionships={() => setTab(3)} />}
         {tab === 2 && <Calculator model={model} me={me} />}
+        {tab === 3 && <ChampionshipsTab onMultipliers={() => setTab(1)} />}
       </main>
     </>
   )
@@ -84,7 +86,7 @@ export function MyHandicap({ rounds }: { rounds: Round[] }) {
 }
 
 /** The class multipliers for a handicap competition (score × multiplier). */
-function Multipliers({ model, me }: { model: HandicapModel | null | undefined; me: HArcher | null }) {
+function Multipliers({ model, me, onChampionships }: { model: HandicapModel | null | undefined; me: HArcher | null; onChampionships?: () => void }) {
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   if (model === undefined) return null
@@ -108,7 +110,8 @@ function Multipliers({ model, me }: { model: HandicapModel | null | undefined; m
         ))}</tbody>
       </table>
     </div>
-    <div class="sub">Each multiplier is the maximum score ÷ a typical score for that bow style and class – an average archer at recent NFAS Nationals and 3D Championships (paper faces and 3D averaged, results up to {model.dataThroughYear}) – so a typical archer of any class comes out at about the maximum. Big Game only. They change a little as new results come in each year.</div>
+    <div class="sub">Each multiplier is the maximum score ÷ a typical score for that bow style and class – an average archer at recent Nationals and 3D Championships (paper faces and 3D averaged, results up to {model.dataThroughYear}) – so a typical archer of any class comes out at about the maximum. Big Game only. They change a little as new results come in each year.</div>
+    {onChampionships && <button class="outlined" style="align-self:flex-start" onClick={onChampionships}>See the championship results</button>}
   </>
 }
 
@@ -169,7 +172,7 @@ function Calculator({ model, me }: { model: HandicapModel | null | undefined; me
           ))}</tbody>
         </table>
       </div>
-      <div class="sub">From the NFAS Nationals and 3D Championships since 2002 (paper faces and 3D targets averaged), up to {model.dataThroughYear}. Equal scores here mean the same standing among archers with that bow and class.</div>
+      <div class="sub">From the Nationals and 3D Championships since 2002 (paper faces and 3D targets averaged), up to {model.dataThroughYear}. Equal scores here mean the same standing among archers with that bow and class.</div>
     </>}
   </div></div>
 }

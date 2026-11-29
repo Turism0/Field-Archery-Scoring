@@ -4,6 +4,12 @@ Android app for scoring field archery rounds (Big Game and Woodsman). Works full
 
 **Stack:** Kotlin, Jetpack Compose (Material 3), Room (SQLite), Navigation Compose, WorkManager, osmdroid (OpenStreetMap). minSdk 26, targetSdk 36, compileSdk 36. AGP 9.5.2 (built-in Kotlin 2.4), Gradle 9.6, KSP 2.3, Room 2.8.
 
+## Version 3.2.35
+
+- **3.2.35 (app and web app; API version only; no SQL): Championships moved under Handicaps (Pete).**
+  - The Championships tile is gone from Home; it's now the **Championships** tab on the Handicaps screen (the tabs scroll on a phone), opened from there with signal. It says the class multipliers are worked out from these results, with **See the multipliers**; the Multipliers tab has **See the championship results**. Old links to /championships in the web app open Handicaps.
+  - "NFAS" taken out of the multipliers and calculator wording.
+
 ## Version 3.2.34
 
 - **3.2.34 (app, web app and API; no SQL – needs schema 16): Championships, System tile, schema check and security fixes (Pete; fixes agreed with Gemini).**

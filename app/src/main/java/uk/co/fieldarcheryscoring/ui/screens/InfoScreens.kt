@@ -153,8 +153,29 @@ private data class ClassRow(val year: Int, val style: String, val cls: String, v
  * 3.2.34 (Pete): Nationals and 3D Championships, statistics only (no names or clubs): each year's entries, winning and
  * podium scores and the average by bow style and class, how they've changed over the years, and entries by bow style.
  */
+/** 3.2.35 (Pete): the Handicaps screen's Championships tab (was its own Home tile in 3.2.34). */
 @Composable
-fun ChampionshipsScreen(vm: JsonPageViewModel, onBack: () -> Unit) = JsonPage("Championships", vm, onBack) { j ->
+fun ChampionshipsTab(vm: JsonPageViewModel, onMultipliers: () -> Unit) {
+    androidx.compose.runtime.LaunchedEffect(Unit) { vm.loadOnce() }
+    val page by vm.page.collectAsState()
+    Text(
+        "The class multipliers are worked out from these results: a typical archer of each bow style and class at the " +
+            "Nationals and 3D Championships. Statistics only – no names.",
+        style = MaterialTheme.typography.bodyMedium,
+    )
+    androidx.compose.material3.TextButton(onClick = onMultipliers) { Text("See the multipliers") }
+    when (val p = page) {
+        Load.Loading -> CircularProgressIndicator()
+        is Load.Failed -> {
+            Text(p.message, color = MaterialTheme.colorScheme.error)
+            FilledTonalButton(onClick = vm::load) { Text("Try again") }
+        }
+        is Load.Ready -> ChampionshipsStats(p.value)
+    }
+}
+
+@Composable
+private fun ChampionshipsStats(j: JSONObject) {
     var champs by rememberSaveable { mutableStateOf("NATIONALS") }
     var style by rememberSaveable { mutableStateOf("") }
     var cls by rememberSaveable { mutableStateOf("G") }
@@ -170,23 +191,20 @@ fun ChampionshipsScreen(vm: JsonPageViewModel, onBack: () -> Unit) = JsonPage("C
     val chosen = rows.filter { it.style == chosenStyle && it.cls == chosenClass }.sortedByDescending { it.year }
     val targets = events.associate { it.optInt("year") to it.intOrNull("targetsPerDay") }
 
-    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(champs == "NATIONALS", onClick = { champs = "NATIONALS" }, label = { Text("Nationals") })
-                FilterChip(champs == "3DS", onClick = { champs = "3DS" }, label = { Text("3D Championships") })
-            }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(champs == "NATIONALS", onClick = { champs = "NATIONALS" }, label = { Text("Nationals") })
+            FilterChip(champs == "3DS", onClick = { champs = "3DS" }, label = { Text("3D Championships") })
         }
         if (events.isEmpty()) {
-            item { Text("No results yet.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            return@LazyColumn
-        }
-        item {
+            Text("No results yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+        run {
             Text("Totals are over both days; check the targets per day before comparing years.", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         // Winning and podium scores for one bow style and class.
-        item {
+        run {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Winning scores", style = MaterialTheme.typography.titleMedium)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -198,7 +216,7 @@ fun ChampionshipsScreen(vm: JsonPageViewModel, onBack: () -> Unit) = JsonPage("C
                 Text("${styleNames[chosenStyle] ?: chosenStyle} · ${classNames[chosenClass] ?: chosenClass}", style = MaterialTheme.typography.bodyMedium)
             }
         }
-        item {
+        run {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     TableRow(listOf("Year", "1st", "2nd", "3rd", "Avg", "Archers"), header = true)
@@ -214,7 +232,7 @@ fun ChampionshipsScreen(vm: JsonPageViewModel, onBack: () -> Unit) = JsonPage("C
         }
         // Trend: winner and average by year, per target so years with different course sizes compare.
         val trend = chosen.filter { it.first != null && targets[it.year] != null }.sortedBy { it.year }
-        if (trend.size >= 2) item {
+        if (trend.size >= 2) run {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Over the years (points per target)", style = MaterialTheme.typography.titleMedium)
                 TrendChart(trend.map { r -> Triple(r.year, r.first!! / (2.0 * targets[r.year]!!), r.average?.div(2.0 * targets[r.year]!!)) })
@@ -223,20 +241,21 @@ fun ChampionshipsScreen(vm: JsonPageViewModel, onBack: () -> Unit) = JsonPage("C
             }
         }
         // Entries: per year, and by bow style over all years.
-        item {
+        run {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Entries each year", style = MaterialTheme.typography.titleMedium)
                 val max = events.maxOf { it.optInt("entries") }.coerceAtLeast(1)
                 events.forEach { e -> Bar("${e.optInt("year")}", e.optInt("entries"), max) }
             }
         }
-        item {
+        run {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Entries by bow style (all years)", style = MaterialTheme.typography.titleMedium)
                 val byStyle = rows.groupBy { it.style }.mapValues { e -> e.value.sumOf { it.entries } }.entries.sortedByDescending { it.value }
                 val max = byStyle.maxOfOrNull { it.value }?.coerceAtLeast(1) ?: 1
                 byStyle.forEach { (s, n) -> Bar(styleNames[s] ?: s, n, max) }
             }
+        }
         }
     }
 }

@@ -42,7 +42,6 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Card
@@ -94,7 +93,6 @@ fun HomeScreen(
     /** 3.2.24: bows and arrows. */
     onEquipment: () -> Unit = {},
     onAdmin: () -> Unit,
-    onChampionships: () -> Unit = {},
     onSystem: () -> Unit = {},
     onMap: () -> Unit,
 ) {
@@ -256,12 +254,6 @@ fun HomeScreen(
                                 },
                                 onClick = onMap,
                                 badge = if (signedIn) similarLocations else 0,
-                            )
-                            HomeTileId.CHAMPIONSHIPS -> HomeTile(
-                                icon = Icons.Filled.ThumbUp,
-                                title = "Championships",
-                                subtitle = if (signedIn) "Nationals and 3D Championships: winning scores, trends and entries" else "Sign in to see championship statistics",
-                                onClick = onChampionships,
                             )
                             HomeTileId.SYSTEM -> HomeTile(
                                 icon = Icons.Filled.Lock,

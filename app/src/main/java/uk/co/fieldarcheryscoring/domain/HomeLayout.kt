@@ -10,8 +10,6 @@ enum class HomeTileId(val title: String) {
     EQUIPMENT("Equipment"),
     FRIENDS("Friends"),
     LOCATIONS("Shoot locations"),
-    /** 3.2.34 (Pete): Nationals and 3D Championships statistics. */
-    CHAMPIONSHIPS("Championships"),
     ADMIN("Admin"),
     /** 3.2.34 (Pete): the Owner only – versions, database and server status. */
     SYSTEM("System"),
