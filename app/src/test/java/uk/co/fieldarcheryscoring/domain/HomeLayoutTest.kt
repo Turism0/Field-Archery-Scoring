@@ -27,11 +27,12 @@ class HomeLayoutTest {
     @Test
     fun movingSkipsTilesNotShown() {
         // Not an admin: Admin isn't shown, so Shoot locations is already last.
-        val shown = all - HomeTileId.ADMIN
-        val l = HomeLayout().move(HomeTileId.LOCATIONS, 1, shown)
+        // (3.2.34: Championships comes after Shoot locations, System after Admin.)
+        val shown = all - HomeTileId.ADMIN - HomeTileId.SYSTEM
+        val l = HomeLayout().move(HomeTileId.CHAMPIONSHIPS, 1, shown)
         assertEquals(HomeLayout(), l)
         val up = HomeLayout().move(HomeTileId.ADMIN, -1)
-        assertEquals(HomeTileId.ADMIN, up.order[6])   // before Shoot locations (Equipment, 3.2.24, made it one longer)
+        assertEquals(HomeTileId.ADMIN, up.order[7])   // before Championships
     }
 
     @Test
@@ -56,7 +57,7 @@ class HomeLayoutTest {
         val l = HomeLayout.decode("SCORE,STATS,HISTORY,FRIENDS,LOCATIONS,ADMIN,OLD_TILE|SCORE")
         assertEquals(
             listOf(HomeTileId.SCORE, HomeTileId.STATS, HomeTileId.HANDICAP, HomeTileId.EQUIPMENT, HomeTileId.HISTORY, HomeTileId.FRIENDS,
-                HomeTileId.LOCATIONS, HomeTileId.ADMIN),
+                HomeTileId.LOCATIONS, HomeTileId.CHAMPIONSHIPS, HomeTileId.ADMIN, HomeTileId.SYSTEM),
             l.order,
         )
         assertTrue(l.hidden.isEmpty())

@@ -17,7 +17,9 @@ const ROUTES: Record<TileId, { path: string; icon: string; match: string[] }> = 
   EQUIPMENT: { path: '/equipment', icon: '🏹', match: ['equipment', 'bow', 'arrows'] },
   FRIENDS: { path: '/friends', icon: '☺', match: ['friends', 'friend', 'friendcard', 'offer'] },
   LOCATIONS: { path: '/map', icon: '📍', match: ['map', 'location'] },
+  CHAMPIONSHIPS: { path: '/championships', icon: '🏆', match: ['championships'] },
   ADMIN: { path: '/admin', icon: '⚙', match: ['admin'] },
+  SYSTEM: { path: '/system', icon: '🔒', match: ['system'] },
 }
 
 /** The desktop layout: a sidebar (in the same order as Home's tiles, hidden ones left out) beside the page. */
@@ -34,7 +36,7 @@ export function Shell({ section, children }: { section: string; children: Compon
   const layout = normalised(stored)
   const admin = isAdmin(account)
   // Desktop is for typing in paper rounds, not live scoring: no Join a live group (2.6.02).
-  const items = layout.order.filter(id => (id !== 'ADMIN' || admin) && !layout.hidden.includes(id))
+  const items = layout.order.filter(id => (id !== 'ADMIN' || admin) && (id !== 'SYSTEM' || account?.role === 'OWNER') && !layout.hidden.includes(id))
   const badge = (id: TileId) => (id === 'FRIENDS' && account ? offers + requests : id === 'ADMIN' ? duplicates : id === 'LOCATIONS' && account ? similar : 0)
 
   return (

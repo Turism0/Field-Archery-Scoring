@@ -70,7 +70,7 @@ public static class GroupEndpoints
         var groups = app.MapGroup("/api/groups").RequireAuthorization();
         groups.MapGet("/", Mine);
         // 3.2.06: rate limited per IP address like sign-in, so join codes can't be tried in bulk.
-        groups.MapPost("/join", Join).RequireRateLimiting(RateLimits.Auth);
+        groups.MapPost("/join", Join).RequireRateLimiting(RateLimits.Join);
         groups.MapPut("/{groupId:guid}", Put);
         groups.MapGet("/{groupId:guid}", Get);
         groups.MapPut("/{groupId:guid}/entries", PutEntries);
@@ -483,7 +483,7 @@ public static class GroupEndpoints
         foreach (var e in list)
         {
             await conn.ExecuteAsync(new CommandDefinition("""
-                MERGE dbo.ScoreEntry AS t
+                MERGE dbo.ScoreEntry WITH (UPDLOCK, HOLDLOCK) AS t   -- 3.2.34: two phones sending the same entry at once
                 USING (SELECT @groupId AS GroupId, @targetNo AS TargetNo, @CardMemberId AS CardMemberId, @ScorerMemberId AS ScorerMemberId) AS s
                 ON t.GroupId = s.GroupId AND t.TargetNo = s.TargetNo AND t.CardMemberId = s.CardMemberId AND t.ScorerMemberId = s.ScorerMemberId
                 WHEN MATCHED AND t.EnteredUtc < @enteredUtc THEN
@@ -496,7 +496,8 @@ public static class GroupEndpoints
                 {
                     groupId, targetNo = (short)e.TargetNo, e.CardMemberId, e.ScorerMemberId,
                     json = JsonSerializer.Serialize(e.Target, Json), points = (short)e.Target!.Points,
-                    enteredUtc = RoundEndpoints.TrimUtc(e.EnteredUtc),
+                    // 3.2.34: a phone clock set ahead can't make its entry win for ever (at most 2 minutes ahead).
+                    enteredUtc = RoundEndpoints.TrimUtc(e.EnteredUtc > DateTime.UtcNow.AddMinutes(2) ? DateTime.UtcNow.AddMinutes(2) : e.EnteredUtc),
                 }, tx, cancellationToken: ct));
         }
         await conn.ExecuteAsync(new CommandDefinition(

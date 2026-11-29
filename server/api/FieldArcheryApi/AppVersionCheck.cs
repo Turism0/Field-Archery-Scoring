@@ -11,6 +11,9 @@ public static class AppVersionCheck
 {
     public const string Header = "X-App-Version";
 
+    /// <summary>3.2.34: app versions that have called since the API started ("android/95" → last seen), for the Owner's System tile.</summary>
+    public static readonly System.Collections.Concurrent.ConcurrentDictionary<string, DateTime> Seen = new();
+
     public static void UseAppVersionCheck(this WebApplication app)
     {
         var minAndroid = app.Configuration.GetValue("MinVersions:Android", 0);
@@ -18,6 +21,7 @@ public static class AppVersionCheck
         app.Use(async (ctx, next) =>
         {
             var sent = ctx.Request.Headers[Header].ToString();
+            if (sent.Length is > 0 and <= 24 && (Seen.Count < 50 || Seen.ContainsKey(sent))) Seen[sent] = DateTime.UtcNow;   // 3.2.34: System tile
             if (sent.Length > 0 && ctx.Request.Path != "/api/auth/logout" && TooOld(sent, minAndroid, minWeb))
             {
                 ctx.Response.StatusCode = StatusCodes.Status426UpgradeRequired;

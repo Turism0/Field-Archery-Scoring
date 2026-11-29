@@ -4,6 +4,16 @@ Android app for scoring field archery rounds (Big Game and Woodsman). Works full
 
 **Stack:** Kotlin, Jetpack Compose (Material 3), Room (SQLite), Navigation Compose, WorkManager, osmdroid (OpenStreetMap). minSdk 26, targetSdk 36, compileSdk 36. AGP 9.5.2 (built-in Kotlin 2.4), Gradle 9.6, KSP 2.3, Room 2.8.
 
+## Version 3.2.34
+
+- **3.2.34 (app, web app and API; no SQL – needs schema 16): Championships, System tile, schema check and security fixes (Pete; fixes agreed with Gemini).**
+  - **Championships** (Home tile, everyone): Nationals and 3D Championships from the published results the jobs already read, statistics only – no names or clubs. Pick a bow style and class: 1st/2nd/3rd and average totals and entries each year (with the targets shot), a chart of winner and average points per target over the years, entries each year and by bow style. API `GET /api/championships`.
+  - **System** (Home tile, Owner only): API and schema versions (and the schema it needs), SQL Server version, database response time, server time and uptime, your IP as the rate limits see it, counts (archers, active, devices, rounds, locations, live groups), app versions calling since the API started, when the weekly jobs last ran. API `GET /api/admin/system`.
+  - **Schema check:** the API knows the schema it needs (16). While the database is older, `/health` says `database_out_of_date` with the script to run, and every `/api` call gets 503 `database_out_of_date` (instead of errors like 28 Nov's).
+  - **Rate limits** per caller IP, sliding windows: sign-in etc. 10 a minute, password reset and recovery codes 5 per 15 minutes, joining a live group 20 a minute; home network not limited. **Needs NPM's realip set up first** (server/README.md).
+  - **Live groups:** an entry's time is capped at server time + 2 minutes (a phone with its clock ahead can't win for ever); entries are saved under a lock so two phones sending the same one at once don't clash.
+  - **Account deletion:** in a live group that hasn't finished, the scores they entered on other archers' cards stay and they show as "Deleted archer"; finished groups as before.
+
 ## Version 3.2.33
 
 - **3.2.33 (app, web app and API; SQL 020, schema 16): you're told when a public location looks like your private one (Pete).**

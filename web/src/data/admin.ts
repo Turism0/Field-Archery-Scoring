@@ -47,3 +47,8 @@ export const rename = (id: string, name: string, isPrivate?: boolean) =>
 export async function merge(id: string, intoId: string): Promise<number> {
   return (await authed(t => request('POST', `/api/admin/locations/${id}/merge`, { intoId }, t))).roundsMoved ?? 0
 }
+
+/** 3.2.34: the Owner's System tile. */
+export const systemStatus = () => authed(t => request('GET', '/api/admin/system', undefined, t))
+/** 3.2.34: Nationals and 3D Championships statistics (no names). */
+export const championships = () => authed(t => request('GET', '/api/championships', undefined, t))

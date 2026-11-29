@@ -164,6 +164,29 @@ Rules: usernames 3–30 of letters, numbers, `.` `-` `_` (not case-sensitive); p
 
 **Groups are temporary.** A group, with its members (guests' names too), scorers and entries, is deleted 30 days after it was made (whenever a new group starts). Members' own rounds and accepted rounds are kept as normal; rounds waiting to be accepted are kept until answered.
 
+### Rate limits behind Cloudflare (3.2.34) – do this BEFORE publishing API 3.2.34
+
+The API limits sign-in (10 a minute), password reset / recovery codes (5 per 15 minutes) and joining a live group
+(20 a minute) per caller's IP; callers on the home network aren't limited (the test scripts). Behind Cloudflare the
+IP NPM sees is a Cloudflare server, so NPM must swap in the phone's real IP. In Nginx Proxy Manager, on **both**
+proxy hosts (fieldarchery and fieldarcheryscoring), Advanced → Custom Nginx Configuration:
+
+```
+real_ip_header CF-Connecting-IP;
+# Cloudflare's ranges – check against https://www.cloudflare.com/ips/ (they change rarely)
+set_real_ip_from 173.245.48.0/20;  set_real_ip_from 103.21.244.0/22; set_real_ip_from 103.22.200.0/22;
+set_real_ip_from 103.31.4.0/22;    set_real_ip_from 141.101.64.0/18; set_real_ip_from 108.162.192.0/18;
+set_real_ip_from 190.93.240.0/20;  set_real_ip_from 188.114.96.0/20; set_real_ip_from 197.234.240.0/22;
+set_real_ip_from 198.41.128.0/17;  set_real_ip_from 162.158.0.0/15;  set_real_ip_from 104.16.0.0/13;
+set_real_ip_from 104.24.0.0/14;    set_real_ip_from 172.64.0.0/13;   set_real_ip_from 131.0.72.0/22;
+set_real_ip_from 2400:cb00::/32;   set_real_ip_from 2606:4700::/32;  set_real_ip_from 2803:f800::/32;
+set_real_ip_from 2405:b500::/32;   set_real_ip_from 2405:8100::/32;  set_real_ip_from 2a06:98c0::/29;
+set_real_ip_from 2c0f:f248::/32;
+```
+
+Check on your phone with Wi-Fi off: the app's System tile shows "Your IP"; it should be the phone's public IP, not a
+Cloudflare one. Also allow Odin's IIS port only from NPM (192.168.0.6) in Windows Defender Firewall.
+
 `ForwardedHeaders:KnownProxies` in `appsettings.json` is the address Nginx Proxy Manager connects to Odin
 from (set to Heimdall, `192.168.0.6`). If it's wrong the API still works, but every phone shares one
 rate-limit allowance.

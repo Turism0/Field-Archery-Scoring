@@ -67,8 +67,8 @@ public static partial class AuthEndpoints
         auth.MapPost("/check", Check);
         auth.MapPost("/register", Register);
         auth.MapPost("/login", Login);
-        auth.MapPost("/reset", Reset);
-        app.MapPost("/api/auth/recovery-code", NewRecoveryCode).RequireAuthorization().RequireRateLimiting(RateLimits.Auth);
+        auth.MapPost("/reset", Reset).RequireRateLimiting(RateLimits.Reset);   // 3.2.34
+        app.MapPost("/api/auth/recovery-code", NewRecoveryCode).RequireAuthorization().RequireRateLimiting(RateLimits.Reset);
 
         app.MapPost("/api/auth/logout", Logout).RequireAuthorization();
         app.MapGet("/api/me", Me).RequireAuthorization();
@@ -307,4 +307,18 @@ public static partial class AuthEndpoints
 public static class RateLimits
 {
     public const string Auth = "auth";
+    /// <summary>3.2.34: password reset and new recovery codes (5 per 15 minutes per IP).</summary>
+    public const string Reset = "reset";
+    /// <summary>3.2.34: joining a live group by its code (20 a minute per IP).</summary>
+    public const string Join = "join";
+
+    /// <summary>A private (home network) or loopback address.</summary>
+    public static bool IsLan(System.Net.IPAddress ip)
+    {
+        if (ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
+        if (System.Net.IPAddress.IsLoopback(ip)) return true;
+        if (ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6) return ip.IsIPv6LinkLocal || ip.IsIPv6UniqueLocal;
+        var b = ip.GetAddressBytes();
+        return b[0] == 10 || (b[0] == 172 && b[1] >= 16 && b[1] <= 31) || (b[0] == 192 && b[1] == 168);
+    }
 }

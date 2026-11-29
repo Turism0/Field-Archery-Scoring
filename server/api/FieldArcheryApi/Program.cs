@@ -72,18 +72,25 @@ builder.Services.AddAuthorization();
 // Slows down password guessing: limited sign-in attempts per IP per minute (kept in memory only, not logged).
 // 3.2.05 (Pete): 120, not 30. A club on shared Wi-Fi (or a mobile network sharing addresses) is one IP address, and
 // each account still locks for 15 minutes after 5 wrong passwords, so a higher limit here costs little.
-var authPerMinute = builder.Configuration.GetValue("RateLimits:AuthPerMinute", 120);
+// 3.2.34 (agreed with Gemini): sliding windows per caller's IP (NPM passes the phone's real IP from Cloudflare's
+// CF-Connecting-IP; see docs/SERVER_SETUP.md). Sign-in etc. 10 a minute; password reset and recovery codes 5 per
+// 15 minutes; joining a live group 20 a minute (a club car park on one hotspot).
+var rateConfig = builder.Configuration.GetSection("RateLimits");
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    o.AddPolicy(RateLimits.Auth, ctx => RateLimitPartition.GetFixedWindowLimiter(
-        ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-        _ => new FixedWindowRateLimiterOptions
-        {
-            PermitLimit = authPerMinute,
-            Window = TimeSpan.FromMinutes(1),
-            QueueLimit = 0,
-        }));
+    // Callers on the home network (the test scripts, via Pi-hole straight to NPM) aren't limited.
+    var exemptLan = rateConfig.GetValue("ExemptLan", true);
+    void Policy(string name, int permits, TimeSpan window) => o.AddPolicy(name, ctx =>
+    {
+        var ip = ctx.Connection.RemoteIpAddress;
+        if (exemptLan && ip is not null && RateLimits.IsLan(ip)) return RateLimitPartition.GetNoLimiter("lan");
+        return RateLimitPartition.GetSlidingWindowLimiter(ip?.ToString() ?? "unknown",
+            _ => new SlidingWindowRateLimiterOptions { PermitLimit = permits, Window = window, SegmentsPerWindow = 3, QueueLimit = 0 });
+    });
+    Policy(RateLimits.Auth, rateConfig.GetValue("AuthPerMinute", 10), TimeSpan.FromMinutes(1));
+    Policy(RateLimits.Reset, rateConfig.GetValue("ResetPer15Minutes", 5), TimeSpan.FromMinutes(15));
+    Policy(RateLimits.Join, rateConfig.GetValue("JoinPerMinute", 20), TimeSpan.FromMinutes(1));
 });
 
 var app = builder.Build();
@@ -140,6 +147,7 @@ app.UseStaticFiles(new StaticFileOptions
             ctx.Context.Response.Headers.CacheControl = "no-cache";
     },
 });
+app.UseSchemaGuard();   // 3.2.34: refuse /api calls while the database is older than this API needs
 app.UseAppVersionCheck();   // 3.2.05: apps too old for this server are told to update (AppVersionCheck.cs)
 app.UseRouting();   // after the static files, so /app/ is served as app/index.html before any endpoint is chosen
 app.UseExceptionHandler();
@@ -159,15 +167,18 @@ app.MapGet("/health", async (Db db, ILogger<Program> log, CancellationToken ct) 
         await using var conn = await db.OpenAsync(ct);
         var schemaVersion = await conn.ExecuteScalarAsync<int?>(
             new CommandDefinition("SELECT MAX(Version) FROM dbo.SchemaVersion;", cancellationToken: ct));
+        var behind = schemaVersion is null || schemaVersion < FieldArcheryApi.Admin.SchemaGuard.Required;   // 3.2.34
 
-        return Results.Ok(new
+        return Results.Json(new
         {
-            status = "ok",
+            status = behind ? "database_out_of_date" : "ok",
             database = "ok",
             schemaVersion,
+            requiredSchema = FieldArcheryApi.Admin.SchemaGuard.Required,
+            message = behind ? FieldArcheryApi.Admin.SchemaGuard.Message(schemaVersion) : null,
             apiVersion = ApiInfo.Version,
             serverTimeUtc = DateTime.UtcNow,
-        });
+        }, statusCode: behind ? StatusCodes.Status503ServiceUnavailable : StatusCodes.Status200OK);
     }
     catch (Exception ex)
     {
@@ -186,6 +197,8 @@ app.MapAuthEndpoints();
 app.MapRoundEndpoints();
 app.MapFriendEndpoints();
 app.MapAdminEndpoints();
+app.MapSystemEndpoints();
+app.MapChampionshipEndpoints();   // 3.2.34: Championships page (stats only)   // 3.2.34: the Owner's System tile
 app.MapLocationEndpoints();
 app.MapLocationPageEndpoints();
 app.MapGroupEndpoints();
@@ -202,5 +215,5 @@ app.Run();
 // 3.2.15: every API change must keep older apps working; see docs/API_COMPATIBILITY.md and run server/tests/Test-OldApps.ps1.
 static class ApiInfo
 {
-    public const string Version = "3.2.33";
+    public const string Version = "3.2.34";
 }

@@ -42,6 +42,8 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.ThumbUp
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -92,6 +94,8 @@ fun HomeScreen(
     /** 3.2.24: bows and arrows. */
     onEquipment: () -> Unit = {},
     onAdmin: () -> Unit,
+    onChampionships: () -> Unit = {},
+    onSystem: () -> Unit = {},
     onMap: () -> Unit,
 ) {
     val summary by vm.summary.collectAsStateWithLifecycle()
@@ -163,7 +167,9 @@ fun HomeScreen(
 
                 val s = summary
                 // Admin only for admins; hidden tiles left out (except while arranging, 2.4.01).
-                val shown = HomeTileId.entries.filter { it != HomeTileId.ADMIN || (signedIn && role.isAdmin) }
+                val shown = HomeTileId.entries.filter {
+                    (it != HomeTileId.ADMIN || (signedIn && role.isAdmin)) && (it != HomeTileId.SYSTEM || (signedIn && role == AccountRole.OWNER))
+                }
                 val arranging = editing
                 if (arranging != null) {
                     ArrangeTiles(
@@ -250,6 +256,18 @@ fun HomeScreen(
                                 },
                                 onClick = onMap,
                                 badge = if (signedIn) similarLocations else 0,
+                            )
+                            HomeTileId.CHAMPIONSHIPS -> HomeTile(
+                                icon = Icons.Filled.ThumbUp,
+                                title = "Championships",
+                                subtitle = if (signedIn) "Nationals and 3D Championships: winning scores, trends and entries" else "Sign in to see championship statistics",
+                                onClick = onChampionships,
+                            )
+                            HomeTileId.SYSTEM -> HomeTile(
+                                icon = Icons.Filled.Lock,
+                                title = "System",
+                                subtitle = "Versions, database and server status",
+                                onClick = onSystem,
                             )
                             HomeTileId.ADMIN -> HomeTile(
                                 icon = Icons.Filled.Settings,

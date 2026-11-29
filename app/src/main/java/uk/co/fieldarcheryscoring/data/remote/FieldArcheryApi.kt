@@ -340,6 +340,12 @@ class FieldArcheryApi(
         request("PUT", "/api/admin/handicap/events/$champs/$year",
             JSONObject().put("targetsPerDay", targetsPerDay ?: JSONObject.NULL), token)
 
+    /** 3.2.34: the Owner's System tile (403 not_owner for anyone else). */
+    suspend fun systemStatus(token: String): JSONObject = request("GET", "/api/admin/system", body = null, token = token)
+
+    /** 3.2.34: Nationals and 3D Championships statistics (no names). */
+    suspend fun championships(token: String): JSONObject = request("GET", "/api/championships", body = null, token = token)
+
     suspend fun requestHandicapFetch(token: String): JSONObject = request("POST", "/api/admin/handicap/fetch", JSONObject(), token)
 
     suspend fun activateHandicapModel(token: String, modelId: Int): JSONObject =

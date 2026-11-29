@@ -1023,6 +1023,22 @@ data class ClassChoice(val archerClass: ArcherClass, val ageGroup: AgeGroup) {
 }
 
 /** Something loaded from the server: still loading, failed with a message, or ready. */
+/** 3.2.34: a page that's one server call ([fetch]): the Owner's System tile, Championships. */
+class JsonPageViewModel(private val fetch: suspend () -> org.json.JSONObject) : ViewModel() {
+    private val _page = MutableStateFlow<Load<org.json.JSONObject>>(Load.Loading)
+    val page: StateFlow<Load<org.json.JSONObject>> = _page.asStateFlow()
+    init { load() }
+    fun load() {
+        viewModelScope.launch {
+            _page.value = Load.Loading
+            _page.value = try { Load.Ready(fetch()) } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                Load.Failed(e.friendlyMessage())
+            }
+        }
+    }
+}
+
 sealed interface Load<out T> {
     data object Loading : Load<Nothing>
     data class Failed(val message: String) : Load<Nothing>

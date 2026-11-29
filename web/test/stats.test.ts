@@ -167,8 +167,8 @@ describe('home layout', () => {
     expect(isDefault(l)).toBe(false)
   })
   it('skips tiles not shown', () => {
-    const shown = TILES.filter(t => t !== 'ADMIN')
-    expect(move(DEFAULT_LAYOUT, 'LOCATIONS', 1, shown)).toBe(DEFAULT_LAYOUT)
+    const shown = TILES.filter(t => t !== 'ADMIN' && t !== 'SYSTEM')
+    expect(move(DEFAULT_LAYOUT, 'CHAMPIONSHIPS', 1, shown)).toBe(DEFAULT_LAYOUT)
   })
   it('hides, but never Score a round', () => {
     const l = setHidden(setHidden(DEFAULT_LAYOUT, 'HANDICAP', true), 'SCORE', true)
@@ -176,7 +176,7 @@ describe('home layout', () => {
   })
   it('new tiles go in at their usual place', () => {
     const l = normalised({ order: ['SCORE', 'JOIN' as never, 'STATS', 'HISTORY', 'FRIENDS', 'LOCATIONS', 'ADMIN', 'OLD' as never], hidden: ['SCORE'] })
-    expect(l.order).toEqual(['SCORE', 'STATS', 'HANDICAP', 'EQUIPMENT', 'HISTORY', 'FRIENDS', 'LOCATIONS', 'ADMIN'])
+    expect(l.order).toEqual(['SCORE', 'STATS', 'HANDICAP', 'EQUIPMENT', 'HISTORY', 'FRIENDS', 'LOCATIONS', 'CHAMPIONSHIPS', 'ADMIN', 'SYSTEM'])
     expect(l.hidden).toEqual([])
   })
 })

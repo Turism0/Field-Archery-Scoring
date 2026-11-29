@@ -13,6 +13,8 @@ import uk.co.fieldarcheryscoring.ui.screens.AccountScreen
 import uk.co.fieldarcheryscoring.ui.screens.AdminDuplicatesScreen
 import uk.co.fieldarcheryscoring.ui.screens.AdminLocationsScreen
 import uk.co.fieldarcheryscoring.ui.screens.AdminScreen
+import uk.co.fieldarcheryscoring.ui.screens.ChampionshipsScreen
+import uk.co.fieldarcheryscoring.ui.screens.SystemScreen
 import uk.co.fieldarcheryscoring.ui.screens.EditRoundScreen
 import uk.co.fieldarcheryscoring.ui.screens.FriendRoundsScreen
 import uk.co.fieldarcheryscoring.ui.screens.FriendScorecardScreen
@@ -61,6 +63,8 @@ fun FieldArcheryNavHost() {
                 onEquipment = { nav.navigate("equipment") },
                 onFriends = { nav.navigate("friends") },
                 onAdmin = { nav.navigate("admin") },
+                onChampionships = { nav.navigate("championships") },
+                onSystem = { nav.navigate("system") },
                 onMap = { nav.navigate("map") },
             )
         }
@@ -135,6 +139,13 @@ fun FieldArcheryNavHost() {
             )
         }
         // Admin menu: Admins and the Owner only (the tile is hidden for everyone else; the server checks too).
+        // 3.2.34 (Pete): Championships statistics; the Owner's System tile.
+        composable("championships") {
+            ChampionshipsScreen(vm = appViewModel { c, _ -> JsonPageViewModel { c.adminRepository.championships() } }, onBack = { nav.popBackStack() })
+        }
+        composable("system") {
+            SystemScreen(vm = appViewModel { c, _ -> JsonPageViewModel { c.adminRepository.system() } }, onBack = { nav.popBackStack() })
+        }
         composable("admin") {
             AdminScreen(
                 vm = appViewModel { c, _ -> AdminViewModel(c.adminRepository, c.accountStore) },

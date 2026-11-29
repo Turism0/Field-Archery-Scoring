@@ -92,6 +92,16 @@ public static class AccountDeletion
             -- Their place in other people's groups, with their entries and scoring.
             DECLARE @members TABLE (GroupId UNIQUEIDENTIFIER, MemberId UNIQUEIDENTIFIER);
             INSERT @members SELECT GroupId, MemberId FROM dbo.ScoreGroupMember WHERE ArcherId = @id;
+            -- 3.2.34 (agreed with Gemini): in a group still going, the scores they entered on other archers' cards stay;
+            -- their own card goes and they become an anonymous "Deleted archer". Closed groups: everything of theirs goes
+            -- (everyone's finished cards are already saved as their own rounds).
+            DECLARE @live TABLE (GroupId UNIQUEIDENTIFIER, MemberId UNIQUEIDENTIFIER);
+            INSERT @live SELECT m.GroupId, m.MemberId FROM @members m JOIN dbo.ScoreGroup g ON g.GroupId = m.GroupId WHERE g.Status <> 'CLOSED';
+            DELETE e FROM dbo.ScoreEntry e JOIN @live m ON m.GroupId = e.GroupId AND e.CardMemberId = m.MemberId;
+            DELETE s FROM dbo.ScoreGroupScorer s JOIN @live m ON m.GroupId = s.GroupId AND s.CardMemberId = m.MemberId;
+            UPDATE g SET Kind = 'GUEST', ArcherId = NULL, GuestName = N'Deleted archer', RoundId = NULL
+            FROM dbo.ScoreGroupMember g JOIN @live m ON m.GroupId = g.GroupId AND m.MemberId = g.MemberId;
+            DELETE m FROM @members m JOIN @live l ON l.GroupId = m.GroupId AND l.MemberId = m.MemberId;
             DELETE e FROM dbo.ScoreEntry e JOIN @members m ON m.GroupId = e.GroupId AND (e.CardMemberId = m.MemberId OR e.ScorerMemberId = m.MemberId);
             DELETE s FROM dbo.ScoreGroupScorer s JOIN @members m ON m.GroupId = s.GroupId AND (s.CardMemberId = m.MemberId OR s.ScorerMemberId = m.MemberId);
             DELETE g FROM dbo.ScoreGroupMember g JOIN @members m ON m.GroupId = g.GroupId AND m.MemberId = g.MemberId;

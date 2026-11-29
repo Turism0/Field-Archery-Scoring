@@ -119,6 +119,12 @@ class AdminRepository(private val api: FieldArcheryApi, private val accounts: Ac
         api.mergeLocation(token, id, intoId).optInt("roundsMoved")
     }
 
+    /** 3.2.34: the Owner's System tile. */
+    suspend fun system(): org.json.JSONObject = call { token -> api.systemStatus(token) }
+
+    /** 3.2.34: Championships page (any signed-in archer). */
+    suspend fun championships(): org.json.JSONObject = call { token -> api.championships(token) }
+
     private suspend fun <T> call(block: suspend (String) -> T): T {
         val token = accounts.account.value?.token
             ?: throw ApiException(401, "not_signed_in", "Sign in (Profile) first.")
