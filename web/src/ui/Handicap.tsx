@@ -110,7 +110,7 @@ function Multipliers({ model, me, onChampionships }: { model: HandicapModel | nu
         ))}</tbody>
       </table>
     </div>
-    <div class="sub">Each multiplier is the maximum score ÷ a typical score for that bow style and class – an average archer at recent Nationals and 3D Championships (paper faces and 3D averaged, results up to {model.dataThroughYear}) – so a typical archer of any class comes out at about the maximum. Big Game only. They change a little as new results come in each year.</div>
+    <div class="sub">Each multiplier is the maximum score ÷ a typical score for that bow style and class – an average archer at recent NFAS Nationals and 3D Championships (paper faces and 3D averaged, results up to {model.dataThroughYear}) – so a typical archer of any class comes out at about the maximum. Big Game only. They change a little as new results come in each year.</div>
     {onChampionships && <button class="outlined" style="align-self:flex-start" onClick={onChampionships}>See the championship results</button>}
   </>
 }
@@ -172,7 +172,7 @@ function Calculator({ model, me }: { model: HandicapModel | null | undefined; me
           ))}</tbody>
         </table>
       </div>
-      <div class="sub">From the Nationals and 3D Championships since 2002 (paper faces and 3D targets averaged), up to {model.dataThroughYear}. Equal scores here mean the same standing among archers with that bow and class.</div>
+      <div class="sub">From the NFAS Nationals and 3D Championships since 2002 (paper faces and 3D targets averaged), up to {model.dataThroughYear}. Equal scores here mean the same standing among archers with that bow and class.</div>
     </>}
   </div></div>
 }

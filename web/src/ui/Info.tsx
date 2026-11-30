@@ -69,7 +69,7 @@ export function ChampionshipsTab({ onMultipliers }: { onMultipliers: () => void 
   const [style, setStyle] = useState('')
   const [cls, setCls] = useState('G')
   return <>
-    <p>The class multipliers are worked out from these results: a typical archer of each bow style and class at the Nationals and 3D Championships. Statistics only – no names.</p>
+    <p>The class multipliers are worked out from these results: a typical archer of each bow style and class at the NFAS Nationals and 3D Championships. Statistics only – no names.</p>
     <button class="outlined" style="align-self:flex-start" onClick={onMultipliers}>See the multipliers</button>
     <Loading load={data} retry={retry}>{(j: any) => {
       const events = (j.events ?? []).filter((e: any) => e.champs === champs)
@@ -85,8 +85,8 @@ export function ChampionshipsTab({ onMultipliers }: { onMultipliers: () => void 
         .map(r => ({ year: r.year, win: r.first! / (2 * targets[r.year]!), avg: r.average == null ? null : r.average / (2 * targets[r.year]!) }))
       return <>
         <div class="row" style="gap:8px">
-          <button class={champs === 'NATIONALS' ? 'tonal' : 'outlined'} onClick={() => setChamps('NATIONALS')}>Nationals</button>
-          <button class={champs === '3DS' ? 'tonal' : 'outlined'} onClick={() => setChamps('3DS')}>3D Championships</button>
+          <button class={champs === 'NATIONALS' ? 'tonal' : 'outlined'} onClick={() => setChamps('NATIONALS')}>NFAS Nationals</button>
+          <button class={champs === '3DS' ? 'tonal' : 'outlined'} onClick={() => setChamps('3DS')}>NFAS 3D Championships</button>
         </div>
         {!events.length ? <p class="sub">No results yet.</p> : <>
           <Card title="Winning scores" sub={`${STYLE_NAME[st] ?? st} · ${CLASS_NAME[cl] ?? cl}. Totals are over both days.`}>

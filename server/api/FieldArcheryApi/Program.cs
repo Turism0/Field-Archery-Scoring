@@ -219,5 +219,5 @@ app.Run();
 // 3.2.15: every API change must keep older apps working; see docs/API_COMPATIBILITY.md and run server/tests/Test-OldApps.ps1.
 static class ApiInfo
 {
-    public const string Version = "3.2.35";
+    public const string Version = "3.2.36";
 }

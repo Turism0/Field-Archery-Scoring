@@ -65,7 +65,7 @@ export function Shell({ section, children }: { section: string; children: Compon
           {account && <button class="tonal" disabled={syncing} onClick={async () => {
             setSyncing(true); const r = await syncNow(); setSyncing(false); toast(r.ok ? 'Up to date.' : r.message ?? "Couldn't sync.")
           }}>{syncing ? 'Syncing…' : 'Sync now'}</button>}
-          <div class="sub" style="text-align:center">Web app {APP_VERSION}</div>
+          <div class="sub" style="text-align:center">Web app {APP_VERSION}<br />Not affiliated with or endorsed by the NFAS</div>
         </div>
       </nav>
       <div class="content">{children}</div>

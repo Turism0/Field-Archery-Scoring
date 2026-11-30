@@ -282,8 +282,10 @@ fun HomeScreen(
                 // 3.2.15: the app's version, small, at the very bottom.
                 if (vm.versionName.isNotEmpty()) {
                     Text(
-                        "Version ${vm.versionName}",
+                        // 3.2.36 (Pete): NFAS rounds are named, so say the app isn't theirs.
+                        "Version ${vm.versionName}\nNot affiliated with or endorsed by the NFAS",
                         style = MaterialTheme.typography.labelSmall,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.align(Alignment.CenterHorizontally),
                     )

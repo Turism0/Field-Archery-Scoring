@@ -233,7 +233,7 @@ private fun MultipliersTab(vm: HandicapCalculatorViewModel, m: HandicapModel, on
     )
     ClassTable(highlight = me, bold = me?.bowStyle) { to -> m.multiplier(to)?.let { "%.2f".format(Locale.UK, it) } ?: "–" }
     Text(
-        "Each multiplier is the maximum score ÷ a typical score for that bow style and class – an average archer at recent " +
+        "Each multiplier is the maximum score ÷ a typical score for that bow style and class – an average archer at recent NFAS " +
             "Nationals and 3D Championships (paper faces and 3D averaged, results up to ${m.dataThroughYear}) – so a typical archer of " +
             "any class comes out at about the maximum. Big Game only. They change a little as new results come in each year.",
         style = MaterialTheme.typography.bodySmall,
@@ -291,7 +291,7 @@ private fun CalculatorTab(vm: HandicapCalculatorViewModel, m: HandicapModel) {
             color = MaterialTheme.colorScheme.primary)
         ClassTable(highlight = from, bold = from.bowStyle) { to -> "${m.convert(score.toDouble(), max, from, year, to = to).roundToInt()}" }
         Text(
-            "From the Nationals and 3D Championships since 2002 (paper faces and 3D targets averaged), up to " +
+            "From the NFAS Nationals and 3D Championships since 2002 (paper faces and 3D targets averaged), up to " +
                 "$year. Equal scores here mean the same standing among archers with that bow and class.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

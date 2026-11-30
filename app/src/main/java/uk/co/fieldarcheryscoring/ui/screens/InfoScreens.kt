@@ -160,7 +160,7 @@ fun ChampionshipsTab(vm: JsonPageViewModel, onMultipliers: () -> Unit) {
     val page by vm.page.collectAsState()
     Text(
         "The class multipliers are worked out from these results: a typical archer of each bow style and class at the " +
-            "Nationals and 3D Championships. Statistics only – no names.",
+            "NFAS Nationals and 3D Championships. Statistics only – no names.",
         style = MaterialTheme.typography.bodyMedium,
     )
     androidx.compose.material3.TextButton(onClick = onMultipliers) { Text("See the multipliers") }
@@ -193,8 +193,8 @@ private fun ChampionshipsStats(j: JSONObject) {
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(champs == "NATIONALS", onClick = { champs = "NATIONALS" }, label = { Text("Nationals") })
-            FilterChip(champs == "3DS", onClick = { champs = "3DS" }, label = { Text("3D Championships") })
+            FilterChip(champs == "NATIONALS", onClick = { champs = "NATIONALS" }, label = { Text("NFAS Nationals") })
+            FilterChip(champs == "3DS", onClick = { champs = "3DS" }, label = { Text("NFAS 3D Championships") })
         }
         if (events.isEmpty()) {
             Text("No results yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)

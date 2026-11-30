@@ -15,8 +15,8 @@ export const CLASS_NAMES: Record<ArcherClass, string> = { GENTS: 'Gents', LADIES
 export const AGE_NAMES: Record<AgeGroup, string> = { ADULT: 'Adult', JUNIOR: 'Junior', CUB: 'Cub' }
 export const ROUND_TYPE_NAMES: Record<RoundType, string> = { BIG_GAME: 'Big Game', WOODSMAN: 'Woodsman' }
 export const ROUND_TYPE_HELP: Record<RoundType, string> = {
-  BIG_GAME: '3D animal targets, up to 3 arrows each: inner kill, kill or wound. Includes predator/prey and fan targets.',
-  WOODSMAN: 'One animal per target: shoot until you kill it, up to 3 arrows. Wound 5 on any arrow; kill 30, 20 or 10 on arrow 1, 2 or 3; miss 0.',
+  BIG_GAME: 'The NFAS Big Game round. 3D animal targets, up to 3 arrows each: inner kill, kill or wound. Includes predator/prey and fan targets.',
+  WOODSMAN: 'The NFAS Woodsman round. One animal per target: shoot until you kill it, up to 3 arrows. Wound 5 on any arrow; kill 30, 20 or 10 on arrow 1, 2 or 3; miss 0.',
 }
 
 export const BOW_STYLES: { code: string; name: string }[] = [

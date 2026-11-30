@@ -109,7 +109,7 @@ export function Home() {
           : <>
             {shown.filter(id => !layout.hidden.includes(id)).map(tile)}
             <button style="align-self:center" onClick={() => setEditing(layout)}>⇅ Arrange tiles</button>
-            <p class="sub" style="text-align:center">Web app {APP_VERSION}</p>
+            <p class="sub" style="text-align:center">Web app {APP_VERSION}<br />Not affiliated with or endorsed by the NFAS</p>
           </>}
       </main>
     </>

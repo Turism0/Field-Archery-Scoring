@@ -54,22 +54,22 @@ Real name and date of birth (Profile → About you) never leave the phone.
 
 ## 4. Store listing (Grow → Store presence → Main store listing)
 
-- **Short description** (80 max): Score field archery rounds on your phone – on your own or as a group, no signal needed.
+- **Short description** (80 max): Score NFAS Big Game and Woodsman rounds – solo or in a group, no signal needed.
 - **Full description:**
 
-  > Score Big Game and Woodsman field archery rounds on your phone, target by target, with or without signal.
+  > Score NFAS Big Game and Woodsman field archery rounds on your phone, target by target, with or without signal.
   >
   > • Score on your own, or a whole group on one phone, or every archer on their own phone in a live group – with
   >   double scoring and 3+ scorers that only save a score when both scorers agree.
   > • Live groups work with no signal: phones share scores directly over Bluetooth, and catch up with the server later.
   > • Scorecards, history, personal bests, trends and season summaries.
-  > • A handicap worked out from years of National and 3D Championship results, so any bow style and class compare
-  >   fairly – plus a calculator.
+  > • A handicap worked out from years of NFAS Nationals and 3D Championships results, so any bow style and class
+  >   compare fairly – plus a calculator and championship statistics.
   > • Shoot locations found by GPS, with a map, and each location's averages by bow style and class.
   > • Friends: see each other's finished scorecards, and accept rounds a friend scored for you.
   > • An account is optional, with no email needed. Your name and date of birth never leave your phone. No ads.
   >
-  > Not affiliated with the National Field Archery Society.
+  > Not affiliated with or endorsed by the National Field Archery Society (NFAS).
 
 - **App icon** 512 × 512 PNG (from the launcher icon), **feature graphic** 1024 × 500, **phone screenshots** at least 2
   (suggest: Home, scoring a target, scorecard, Stats, location page, live group lobby). Category **Sports**. Contact email
