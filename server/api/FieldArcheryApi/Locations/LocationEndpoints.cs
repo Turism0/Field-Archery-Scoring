@@ -257,7 +257,8 @@ public static class LocationEndpoints
             "SELECT Name, Latitude, IsPrivate, CreatedById FROM dbo.ShootLocation WHERE LocationId = @locationId AND MergedIntoId IS NULL;",
             new { locationId }, cancellationToken: ct));
         var mine = loc is not null && loc.CreatedById == user.ArcherId();
-        if (loc is null || (loc.IsPrivate && !mine))
+        // 3.2.38 (Pete): the Owner can place or move anyone's private location too.
+        if (loc is null || (loc.IsPrivate && !mine && !user.IsOwner()))
             return Error(404, "no_such_location", "There's no location with that id (or it was merged into another).");
         // 3.2.14 (Pete): Admins and the Owner can move a location that's already on the map (e.g. pinned in the car park).
         var move = req.Move == true;

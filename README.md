@@ -4,6 +4,11 @@ Android app for scoring field archery rounds (Big Game and Woodsman). Works full
 
 **Stack:** Kotlin, Jetpack Compose (Material 3), Room (SQLite), Navigation Compose, WorkManager, osmdroid (OpenStreetMap). minSdk 26, targetSdk 36, compileSdk 36. AGP 9.5.2 (built-in Kotlin 2.4), Gradle 9.6, KSP 2.3, Room 2.8.
 
+## Version 3.2.38
+
+- **3.2.38 (API only; no SQL; apps unchanged): the Owner can move and delete anyone's private location (Pete).**
+  - On another archer's private location page the Owner now gets **Move it on the map** and **Delete location** (before: view-only). The apps already show these whenever the server allows them, so no app update is needed. Deleting it clears the location from that archer's rounds, as for any delete.
+
 ## Version 3.2.37
 
 - **3.2.37 (app, web app and API; no SQL): whose private location it is (Pete).**

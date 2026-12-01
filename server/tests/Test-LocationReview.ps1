@@ -117,7 +117,8 @@ try {
     if ($isOwner) {
         # 3.2.31 (Pete): the Owner sees everyone's private locations (marked othersPrivate), view-only.
         Expect "it's on the Owner's map, marked othersPrivate" ($onMap -and $onMap.othersPrivate -eq $true -and $onMap.name -eq "zz_test Home $tag") "($($onMap | ConvertTo-Json -Compress))"
-        Expect 'the Owner can open its page, view-only' ($page.Status -eq 200 -and $page.Body.location.othersPrivate -eq $true -and -not $page.Body.location.canDelete -and -not $page.Body.location.canMove -and -not $page.Body.location.canChangePrivacy) "($($page.Status) $($page.Body.location | ConvertTo-Json -Compress))"
+        # 3.2.38 (Pete): ...and can move or delete it, but not change its privacy; 3.2.37: createdBy names its archer.
+        Expect 'the Owner can open its page, move or delete it (not make it public)' ($page.Status -eq 200 -and $page.Body.location.othersPrivate -eq $true -and $page.Body.location.canDelete -and $page.Body.location.canMove -and -not $page.Body.location.canChangePrivacy -and $page.Body.location.createdBy) "($($page.Status) $($page.Body.location | ConvertTo-Json -Compress))"
         Expect 'the Owner sees it in the admin list with its name and position' ($row -and -not $row.hidden -and $row.othersPrivate -and $row.name -eq "zz_test Home $tag" -and $null -ne $row.latitude) "($($row | ConvertTo-Json -Compress))"
     } else {
         Expect "it isn't on an Admin's map" ($null -eq $onMap)

@@ -239,7 +239,7 @@ public static class LocationPageEndpoints
                 // API 3.0: a name-only location can be put on the map by its creator or an Admin.
                 canPlace = loc.Latitude is null && (mine || user.IsAdmin()),
                 // API 3.2.14: Admins and the Owner can move a location that's on the map.
-                canMove = loc.Latitude is not null && user.IsAdmin() && (!loc.IsPrivate || mine),
+                canMove = loc.Latitude is not null && user.IsAdmin() && (!loc.IsPrivate || mine || user.IsOwner()),   // 3.2.38: Owner, anyone's private
                 canChangePrivacy = mine,
                 // 3.2.32: you named this private location, so you can merge it into a similar public one.
                 canMergeIntoPublic = mine && loc.IsPrivate,
@@ -247,7 +247,7 @@ public static class LocationPageEndpoints
                 // API 3.2.16: the archer who named it, or the Owner, can delete it; roundsHere (everyone's, not deleted)
                 // is for the warning.
                 // 3.2.31: someone else's private location is view-only for the Owner on its page.
-                canDelete = mine || (user.IsOwner() && !loc.IsPrivate),
+                canDelete = mine || user.IsOwner(),   // 3.2.38 (Pete): the Owner can delete anyone's private location too
                 othersPrivate = loc.IsPrivate && !mine,
                 // 3.2.37 (Pete): whose it is, for the Owner looking at someone else's private location.
                 createdBy = loc.IsPrivate && !mine ? loc.CreatedBy : null,
