@@ -253,7 +253,7 @@ export function LocationMap({ pick, place, move = false }: { pick?: string; plac
     } finally { setBusy(false) }
   }
 
-  if (account === null) return <><Bar title="Shoot locations" /><main><Card title="Sign in to see shoot locations"><button class="filled" onClick={() => go('/profile')}>Go to Profile</button></Card></main></>
+  if (account === null) return <><Bar title="Shoot locations" /><main><Card title="Sign in to see shoot locations"><button class="filled" onClick={() => go('/account')}>Sign in</button></Card></main></>
   const list = data.state === 'ready' ? data.value ?? [] : []
   return (
     <>

@@ -212,7 +212,7 @@ class FriendsRepository(
 
     private suspend fun <T> call(block: suspend (String) -> T): T {
         val token = accounts.account.value?.token
-            ?: throw ApiException(401, "not_signed_in", "Sign in (Profile) to use Friends.")
+            ?: throw ApiException(401, "not_signed_in", "Sign in to use Friends.")
         try {
             return block(token)
         } catch (e: ApiException) {

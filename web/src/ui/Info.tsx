@@ -69,6 +69,7 @@ export function ChampionshipsTab({ onMultipliers }: { onMultipliers: () => void 
   const [style, setStyle] = useState('')
   const [cls, setCls] = useState('G')
   return <>
+    <h2 style="margin:0">Championships</h2>
     <p>The class multipliers are worked out from these results: a typical archer of each bow style and class at the NFAS Nationals and 3D Championships. Statistics only – no names.</p>
     <button class="outlined" style="align-self:flex-start" onClick={onMultipliers}>See the multipliers</button>
     <Loading load={data} retry={retry}>{(j: any) => {

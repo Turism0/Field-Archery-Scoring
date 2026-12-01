@@ -249,6 +249,15 @@ fun ScoringScreen(
                                 } else {
                                     DropdownMenuItem(text = { Text("Finish $what") }, onClick = { menuOpen = false; confirmFinish = true })
                                 }
+                                // 3.2.40 (Pete): this target's override and clear live here (no second menu by the target type).
+                                val shown = r?.takeIf { targetNo > 0 }?.target(targetNo)
+                                if (shown != null && !shown.isFun) {
+                                    DropdownMenuItem(
+                                        text = { Text(if (shown.isOverridden) "Edit target $targetNo override" else "Override target $targetNo score") },
+                                        onClick = { menuOpen = false; showOverride = true },
+                                    )
+                                    DropdownMenuItem(text = { Text("Clear target $targetNo") }, onClick = { menuOpen = false; vm.clearTarget() })
+                                }
                                 DropdownMenuItem(
                                     text = { Text(if (inGroup && member != null) "Round details – ${member.name}" else "Round details") },
                                     onClick = { menuOpen = false; onEditDetails(currentId) },
@@ -475,18 +484,11 @@ private fun WoodsmanEditor(
     onClear: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    var menuOpen by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             // 2.7.06: no "Target N" or "Woodsman" here; the top bar already says both.
+            // 3.2.40 (Pete): override and clear are in the top bar's ⋮ menu.
             Text("Shoot until you kill it, up to 3 arrows", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
-            Box {
-                IconButton(onClick = { menuOpen = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "Target options") }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(text = { Text("Override score") }, onClick = { menuOpen = false; onOverride() })
-                    DropdownMenuItem(text = { Text("Clear target") }, onClick = { menuOpen = false; onClear() })
-                }
-            }
         }
 
         if (target.isOverridden) {
@@ -625,7 +627,7 @@ private fun TargetEditor(
     onFun: (Int?) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(LocalScoreSizes.current.gap)) {
-        TargetHeader(target, onType, onOverride, onClear)
+        TargetHeader(target, onType)
 
         if (target.type == TargetType.FAN) FanCountStepper(target.animals.size) { onType(TargetType.FAN, it) }
 
@@ -660,18 +662,14 @@ private fun TargetEditor(
 }
 
 /**
- * A small type chip and an overflow menu (2.7.04: no points line). Changing the target type,
- * override and clear are tucked away here as they're rarely needed.
+ * A small target type chip (2.7.04: no points line). 3.2.40 (Pete): override and clear moved to the top bar's ⋮ menu.
  */
 @Composable
 private fun TargetHeader(
     target: TargetScore,
     onType: (TargetType, Int) -> Unit,
-    onOverride: () -> Unit,
-    onClear: () -> Unit,
 ) {
     var typeMenu by remember { mutableStateOf(false) }
-    var moreMenu by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         // 2.7.04 (Pete): no "20 / 24 · Target scored" here; it read like the target number, and Next waits for a scored target anyway.
         Spacer(Modifier.weight(1f))
@@ -693,22 +691,6 @@ private fun TargetHeader(
                         },
                     )
                 }
-            }
-        }
-        // A fun shot is only ever its typed score: no override or clear menu.
-        if (!target.isFun) Box {
-            IconButton(onClick = { moreMenu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "Target options") }
-            DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
-                DropdownMenuItem(
-                    text = { Text(if (target.isOverridden) "Edit override" else "Override score") },
-                    leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
-                    onClick = { moreMenu = false; onOverride() },
-                )
-                DropdownMenuItem(
-                    text = { Text("Clear target") },
-                    leadingIcon = { Icon(Icons.Filled.Clear, contentDescription = null) },
-                    onClick = { moreMenu = false; onClear() },
-                )
             }
         }
     }

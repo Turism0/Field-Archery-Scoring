@@ -282,7 +282,7 @@ class LocationPageRepository(
 
     private suspend fun <T> call(block: suspend (String) -> T): T {
         val token = accounts.account.value?.token
-            ?: throw ApiException(401, "not_signed_in", "Sign in (Profile) to see shoot locations.")
+            ?: throw ApiException(401, "not_signed_in", "Sign in to see shoot locations.")
         try {
             return block(token)
         } catch (e: ApiException) {

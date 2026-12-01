@@ -22,7 +22,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -109,6 +108,7 @@ fun ScorecardScreen(
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
                 },
                 actions = {
+                    // 3.2.40 (Pete): the only "Edit scores" (the floating button covered the scores).
                     IconButton(onClick = { onEdit(0) }) { Icon(Icons.Filled.Edit, contentDescription = "Edit scores") }
                     Box {
                         IconButton(onClick = { menuOpen = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More") }
@@ -129,13 +129,6 @@ fun ScorecardScreen(
                 },
             )
         },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = { onEdit(0) },
-                icon = { Icon(Icons.Filled.Edit, contentDescription = null) },
-                text = { Text("Edit scores") },
-            )
-        },
     ) { padding ->
         val r = round
         if (r == null) {
@@ -144,7 +137,7 @@ fun ScorecardScreen(
         }
         LazyColumn(
             Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(bottom = 96.dp),
+            contentPadding = PaddingValues(bottom = 16.dp),
         ) {
             item {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -11,6 +11,9 @@ import java.time.LocalDate
 import uk.co.fieldarcheryscoring.domain.StatsFilter
 import uk.co.fieldarcheryscoring.domain.toggled
 import uk.co.fieldarcheryscoring.ui.components.MultiChoiceChip
+import uk.co.fieldarcheryscoring.ui.components.WhenFilterChip
+import uk.co.fieldarcheryscoring.ui.components.PbBadge
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -54,16 +57,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import uk.co.fieldarcheryscoring.domain.BestAverage
 import uk.co.fieldarcheryscoring.domain.BigGameScoring
-import uk.co.fieldarcheryscoring.domain.PersonalBest
 import uk.co.fieldarcheryscoring.domain.PersonalStats
 import uk.co.fieldarcheryscoring.domain.Round
 import uk.co.fieldarcheryscoring.domain.RoundType
 import uk.co.fieldarcheryscoring.domain.BowStyle
-import uk.co.fieldarcheryscoring.domain.PersonalHandicap
 import uk.co.fieldarcheryscoring.domain.Equipment
 import uk.co.fieldarcheryscoring.ui.StatsViewModel
 import uk.co.fieldarcheryscoring.ui.components.FilterMenuChip
-import uk.co.fieldarcheryscoring.ui.components.HandicapChart
 import uk.co.fieldarcheryscoring.ui.components.SectionCard
 import uk.co.fieldarcheryscoring.ui.components.UkDate
 import java.time.temporal.ChronoUnit
@@ -125,6 +125,7 @@ fun StatsScreen(vm: StatsViewModel, onBack: () -> Unit, onOpenRound: (roundId: S
 // ---------------- Filters ----------------
 
 /** Round types and bow styles (several of each, never none) and the dates, as chips that open menus. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun StatsFilterBar(
     rounds: List<Round>, filter: StatsFilter,
@@ -132,7 +133,6 @@ private fun StatsFilterBar(
     allArrows: List<uk.co.fieldarcheryscoring.domain.ArrowSet> = emptyList(),
     onChange: (StatsFilter) -> Unit,
 ) {
-    val today = LocalDate.now()
     val types = StatsFilter.availableTypes(rounds)
     val bows = StatsFilter.availableBows(rounds)
     // 3.2.24 (Pete): the bows and arrows these rounds were shot with (only offered with two or more).
@@ -140,8 +140,8 @@ private fun StatsFilterBar(
     val usedBows = allBows.filter { b -> inStyles.any { it.bowId == b.id } }.sortedBy { Equipment.label(it).lowercase() }
     val usedArrows = allArrows.filter { a -> inStyles.any { it.arrowId == a.id && (filter.bowId == null || it.bowId == filter.bowId) } }
         .sortedBy { Equipment.label(it).lowercase() }
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+    FlowRow(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (types.size > 1) MultiChoiceChip(
@@ -160,12 +160,8 @@ private fun StatsFilterBar(
             title = "Arrows", anyLabel = "Any arrows", options = usedArrows, selected = usedArrows.firstOrNull { it.id == filter.arrowId },
             optionLabel = { Equipment.label(it) }, onSelect = { a -> onChange(filter.copy(arrowId = a?.id)) },
         )
-        FilterMenuChip(
-            title = "Dates", anyLabel = StatsFilter.PERIODS.last().label(today),
-            options = StatsFilter.PERIODS.dropLast(1), selected = filter.period.takeIf { it.kind != StatsFilter.PeriodKind.ALL },
-            optionLabel = { it.label(today) },
-            onSelect = { p -> onChange(filter.copy(period = p ?: StatsFilter.PERIODS.last())) },
-        )
+        // 3.2.40 (Pete): the same date choice as Score history.
+        WhenFilterChip(filter.period, PersonalStats.years(rounds.map { it.shootDate })) { p -> onChange(filter.copy(period = p)) }
     }
 }
 
@@ -173,96 +169,41 @@ private fun StatsFilterBar(
 
 @Composable
 private fun BestsTab(vm: StatsViewModel, onOpenRound: (String) -> Unit) {
-    val bests by vm.bests.collectAsStateWithLifecycle()
+    // 3.2.40 (Pete): one PB per round type and bow style – the best average from a fully scored 36- or 40-target round.
+    // The best totals and the handicap card (it's on Handicaps) are gone.
     val averages by vm.bestAverages.collectAsStateWithLifecycle()
-    // One card per round type and bow style. 3.2.31 (Pete): only the best 40- and 36-target totals (40 first), besides
-    // the best average (a card can have just the average).
-    val shownBests = bests.filter { it.key.targetCount == 40 || it.key.targetCount == 36 }.sortedByDescending { it.key.targetCount }
-    val keys = (bests.map { it.key.type to it.key.bowStyle } + averages.map { it.type to it.bowStyle }).distinct()
-        .sortedWith(compareBy({ it.first.ordinal }, { it.second.ordinal }))
-    val groups = keys.associateWith { k -> shownBests.filter { it.key.type == k.first && it.key.bowStyle == k.second } }
-        .filter { (k, l) -> l.isNotEmpty() || averages.any { it.type == k.first && it.bowStyle == k.second } }
-    val handicaps by vm.handicaps.collectAsStateWithLifecycle()
-    val history by vm.handicapHistory.collectAsStateWithLifecycle()
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // The handicap always uses your last 20 rounds, whatever the filters.
-        item(key = "handicap") { HandicapSummary(handicaps, history) }
         item(key = "about") {
             Text(
-                "Best average, and best 40- and 36-target totals, for each round type and bow style in these dates, from fully scored rounds. " +
-                    "Best average counts rounds of ${PersonalStats.MIN_TARGETS_FOR_BEST_AVERAGE}+ targets.",
+                "Your PB for each round type and bow style: the best average from a fully scored 36- or 40-target round, in these dates.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        if (groups.isEmpty()) item(key = "none") {
-            Text("No fully scored rounds match these filters.", style = MaterialTheme.typography.bodyLarge)
+        if (averages.isEmpty()) item(key = "none") {
+            Text("No fully scored 36- or 40-target rounds match these filters.", style = MaterialTheme.typography.bodyLarge)
         }
-        groups.forEach { (k, list) ->
-            item(key = "${k.first}-${k.second}") {
-                BestsCard(k.first, k.second, list, averages.firstOrNull { it.type == k.first && it.bowStyle == k.second }, onOpenRound)
-            }
+        averages.forEach { a ->
+            item(key = "${a.type}-${a.bowStyle}") { BestsCard(a, onOpenRound) }
         }
     }
 }
 
 @Composable
-private fun BestsCard(type: RoundType, bow: BowStyle, list: List<PersonalBest>, average: BestAverage?, onOpenRound: (String) -> Unit) {
-    SectionCard(title = "${type.displayName} · ${bow.label}") {
-        average?.let { a ->
-            Row(
-                Modifier.fillMaxWidth().clickable { onOpenRound(a.round.id) },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Best average ${perWhat(type)}", style = MaterialTheme.typography.titleSmall)
-                    Text(roundLine(a.round), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun BestsCard(a: BestAverage, onOpenRound: (String) -> Unit) {
+    SectionCard(title = "${a.type.displayName} · ${a.bowStyle.label}") {
+        Row(
+            Modifier.fillMaxWidth().clickable { onOpenRound(a.round.id) },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PbBadge()
+                    Text("Average ${perWhat(a.type)}", style = MaterialTheme.typography.titleSmall)
                 }
-                Text(one(a.average), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(roundLine(a.round), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (list.isNotEmpty()) HorizontalDivider()
-        }
-        list.forEach { pb ->
-            Row(
-                Modifier.fillMaxWidth().clickable { onOpenRound(pb.best.id) },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("${pb.key.targetCount} targets", style = MaterialTheme.typography.titleSmall)
-                    Text(roundLine(pb.best), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(
-                        "${pb.roundsShot} round${if (pb.roundsShot == 1) "" else "s"} · average ${pb.averageTotal.roundToInt()}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Text("${pb.best.statsPoints}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            }
-        }
-    }
-}
-
-/** Your personal handicap for each bow style (2.9); how it works and the class multipliers are on Handicaps. */
-@Composable
-private fun HandicapSummary(handicaps: List<PersonalHandicap.Handicap>, history: Map<BowStyle, List<PersonalHandicap.HistoryPoint>> = emptyMap()) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Handicap", style = MaterialTheme.typography.titleMedium)
-            if (handicaps.isEmpty()) {
-                Text(
-                    "No handicap yet: it needs 3 finished Big Game rounds with every target scored, with the same bow style.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-            handicaps.forEach { h ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(h.bowStyle.displayName, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                    Text("${h.handicap}", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                }
-                // 3.2.24 (Pete): how it's changed.
-                history[h.bowStyle]?.let { HandicapChart(it) }
-            }
-            Text("How it works, and the class multipliers: Handicaps on Home.", style = MaterialTheme.typography.bodySmall)
+            Text(one(a.average), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         }
     }
 }

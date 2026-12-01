@@ -31,8 +31,12 @@ data class PersonalBest(
 data class BestAverage(val type: RoundType, val bowStyle: BowStyle, val round: Round, val average: Double)
 
 object PersonalStats {
-    /** Rounds shorter than this (practice ends) don't count for the best average. Half a course is 18–20. */
-    const val MIN_TARGETS_FOR_BEST_AVERAGE = 18
+    /** 3.2.40 (Pete): only full courses count for the PB / best average – 36 or 40 targets (fun shots left out). */
+    val PB_TARGET_COUNTS = setOf(36, 40)
+
+    /** Finished, fully scored, on a 36- or 40-target course, with something scored: can be a PB. */
+    fun countsForPb(r: Round): Boolean =
+        r.status == RoundStatus.COMPLETED && r.isFullyScored && r.statsTargetCount in PB_TARGET_COUNTS && pbAverage(r) != null
 
     /** Bests by round type, bow style and number of targets; most-shot first within a type and bow. */
     fun bests(rounds: List<Round>): List<PersonalBest> =
@@ -49,9 +53,9 @@ object PersonalStats {
             }
             .sortedWith(compareBy<PersonalBest>({ it.key.type.ordinal }, { it.key.bowStyle.ordinal }, { -it.roundsShot }, { it.key.targetCount }))
 
-    /** Best average per animal (per target for Woodsman) for each round type and bow style. */
+    /** Best average per animal (per target for Woodsman) for each round type and bow style: the PB (36 or 40 targets). */
     fun bestAverages(rounds: List<Round>): List<BestAverage> =
-        rounds.filter { it.status == RoundStatus.COMPLETED && it.isFullyScored && it.statsTargetCount >= MIN_TARGETS_FOR_BEST_AVERAGE }
+        rounds.filter { countsForPb(it) }
             .groupBy { it.type to it.bowStyle }
             .mapNotNull { (k, list) ->
                 val best = list.sortedWith(shotOrder).maxByOrNull { it.stats.averagePerAnimal ?: -1.0 } ?: return@mapNotNull null
@@ -59,17 +63,18 @@ object PersonalStats {
             }
             .sortedWith(compareBy({ it.type.ordinal }, { it.bowStyle.ordinal }))
 
-    // ---- The PB badge (3.1.08, Pete): only your current best, by average per animal, per round type and bow style ----
+    // ---- The PB badge (3.1.08, Pete): only your current best, by average per animal, per round type and bow style;
+    //      3.2.40 (Pete): from 36- or 40-target rounds only, so there's one PB round per bow style ----
 
     /** Average per animal (Woodsman: per target), fun shots left out; null when nothing's scored. */
     fun pbAverage(r: Round): Double? = r.stats.averagePerAnimal
 
     /**
      * The rounds that are your current personal best: the highest average per animal among finished, fully scored
-     * rounds of each round type and bow style, whatever their length (the first shot wins a tie).
+     * 36- or 40-target rounds of each round type and bow style (the first shot wins a tie).
      */
     fun personalBestIds(rounds: List<Round>): Set<String> =
-        rounds.filter { it.status == RoundStatus.COMPLETED && it.isFullyScored && pbAverage(it) != null }
+        rounds.filter { countsForPb(it) }
             .groupBy { it.type to it.bowStyle }
             .values.mapNotNull { list -> list.sortedWith(shotOrder).maxByOrNull { pbAverage(it)!! }?.id }
             .toSet()
@@ -77,7 +82,7 @@ object PersonalStats {
     /** The best earlier round of the same type and bow style by average (what [round] had to beat), or null. */
     fun previousBest(round: Round, rounds: List<Round>): Round? =
         rounds.filter {
-            it.id != round.id && it.status == RoundStatus.COMPLETED && it.isFullyScored && pbAverage(it) != null &&
+            it.id != round.id && countsForPb(it) &&
                 it.type == round.type && it.bowStyle == round.bowStyle && shotOrder.compare(it, round) < 0
         }.sortedWith(shotOrder).maxByOrNull { pbAverage(it)!! }
 

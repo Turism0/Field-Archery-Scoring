@@ -138,7 +138,7 @@ export function ProfileScreen() {
 
   return (
     <>
-      <Bar title="Profile"><button onClick={async () => { await saveProfile(p); back() }}>Save</button></Bar>
+      <Bar title="Profile" />
       <main class="form">
         <Card title="Account" sub="Optional. Scoring works without it.">
           {account ? <>
@@ -162,11 +162,12 @@ export function ProfileScreen() {
           <Seg<ArcherClass> options={['GENTS', 'LADIES']} value={p.archerClass} label={c => CLASS_NAMES[c]} onChange={c => update({ archerClass: c })} />
           <Select<AgeGroup> label="Age group" value={p.ageGroupManual} options={['ADULT', 'JUNIOR', 'CUB']} optionLabel={a => AGE_NAMES[a]}
             none={fromDob ? `Automatic (${AGE_NAMES[fromDob]} today)` : 'Not set'} onChange={a => update({ ageGroupManual: a })} />
-          <div class="sub">Leave on automatic to work it out from your date of birth</div>
+          <div class="sub">{fromDob ? 'Leave on automatic to work it out from your date of birth' : 'Add your date of birth above to have it worked out automatically'}</div>
           <Select label="Main bow style" value={p.bowStyle} options={BOW_STYLES.map(b => b.code)} none="Not set"
             optionLabel={c => `${BOW_STYLES.find(b => b.code === c)!.name} (${c})`} onChange={b => update({ bowStyle: b })} />
         </Card>
       </main>
+      <div class="savebar"><button class="filled" onClick={async () => { await saveProfile(p); back() }}>Save</button></div>
       <Dialog open={signingOut} title="Sign out?" onClose={() => setSigningOut(false)}
         actions={<><button onClick={() => setSigningOut(false)}>Cancel</button>
           <button class={removeToo && loss ? 'danger' : ''} onClick={async () => { setSigningOut(false); await signOut(removeToo); toast('Signed out.'); go('/') }}>

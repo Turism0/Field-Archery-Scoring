@@ -40,13 +40,17 @@ describe('personal stats', () => {
     ]
     // 36s and 40s compared on their average: the 40-target round's 20 per animal is the one PB.
     expect([...personalBestIds(rs)]).toEqual(['6'])
-    expect([...personalBestIds([...rs, round('bb', '2026-06-01', 14, { bow: 'BB' }), round('short', '2026-07-01', 21, { targets: 3 })])].sort()).toEqual(['bb', 'short'])
+    expect([...personalBestIds([...rs, round('bb', '2026-06-01', 14, { bow: 'BB' }), round('short', '2026-07-01', 21, { targets: 3 })])].sort()).toEqual(['6', 'bb'])   // 3.2.40: a 3-target round is never a PB
     expect(previousBest(rs[4], rs)?.id).toBe('4')
     expect(previousBest(rs[0], rs)).toBeUndefined()
   })
-  it('best average ignores short rounds', () => {
-    const b = bestAverages([round('short', '2026-01-01', 24, { targets: 10 }), round('half', '2026-02-01', 19, { targets: 18 }), round('full', '2026-03-01', 18)])
-    expect(b.length).toBe(1); expect(b[0].round.id).toBe('half'); expect(b[0].average).toBeCloseTo(19)
+  it('best average is from 36- or 40-target rounds only', () => {
+    // 3.2.40 (Pete): only 36- and 40-target rounds count for the PB.
+    const rs = [round('short', '2026-01-01', 24, { targets: 10 }), round('half', '2026-02-01', 21, { targets: 18 }),
+      round('odd', '2026-02-15', 20, { targets: 38 }), round('full', '2026-03-01', 18), round('forty', '2026-04-01', 17, { targets: 40 })]
+    const b = bestAverages(rs)
+    expect(b.length).toBe(1); expect(b[0].round.id).toBe('full'); expect(b[0].average).toBeCloseTo(18)
+    expect([...personalBestIds(rs)]).toEqual(['full'])
   })
   it('trend is oldest first with a rolling average', () => {
     const rs = [round('c', '2026-03-01', 12), round('a', '2026-01-01', 10), round('b', '2026-02-01', 11), round('w', '2026-02-15', 20, { type: 'WOODSMAN' })]

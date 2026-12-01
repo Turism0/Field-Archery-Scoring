@@ -63,7 +63,7 @@ function TypeAnalysis({ rounds, type, weather, kit }: { rounds: Round[]; type: R
 
     <Card title="Hits" sub={woodsman ? 'Each target: killed, wounded only, or nothing.' : 'The scoring hit on each animal, or a miss.'}>
       {rounds.length > 10 && <HitBar label="Last 10 rounds" h={recent} woodsman={woodsman} />}
-      <HitBar label={`All ${rounds.length} rounds`} h={all} woodsman={woodsman} />
+      <HitBar label={rounds.length === 1 ? 'The 1 round' : `All ${rounds.length} rounds`} h={all} woodsman={woodsman} />
       <HitLegend woodsman={woodsman} />
       {overTime.length >= 2 && <>
         <b style="margin-top:8px">Over time</b>

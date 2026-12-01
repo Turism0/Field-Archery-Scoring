@@ -94,7 +94,7 @@ export function Scorecard({ id }: { id: string }) {
         </div>
         </div></div>
       </main>
-      {!mirror && <button class="fab" onClick={() => editTarget(0)}>✎ Edit scores</button>}
+      {/* 3.2.40 (Pete): no floating "Edit scores" (it covered the scores); the ✎ in the bar does it. */}
       <LocationSheet roundId={round.id} open={locOpen} onClose={() => setLocOpen(false)} />
       <ExportDialog open={exporting} rounds={[round]} onClose={() => setExporting(false)}
         what={`This round: ${ukDate(round.shootDate)}, ${targetsLine(round)}, ${roundTotal(round)} points.`} />
@@ -146,14 +146,13 @@ export function HandicapCard({ round, model, mine }: { round: Round; model: Hand
   const mult = model ? multiplier(model, { bowStyle: round.bowStyle, archerClass: round.archerClass, ageGroup: round.ageGroup }) : null
   const entries = mine?.map(handicapEntry).filter((e): e is NonNullable<typeof e> => !!e)
   const h = entries ? personalHandicap(entries, round.bowStyle, { shootDate: round.shootDate, order: round.createdUtc, bowStyle: round.bowStyle, points: total, targetCount: count }) : null
-  if (!entries && mult == null) return null
+  // 3.2.40 (Pete): nothing to show without a handicap or multiplier (no "No handicap before this round" card).
+  if (!h && mult == null) return null
   return (
     <Card title="Handicap competition">
-      {entries && (h
-        ? <div class="row between" style="flex-wrap:nowrap"><div><b>Net score</b>
+      {h && <div class="row between" style="flex-wrap:nowrap"><div><b>Net score</b>
             <div class="sub">{total} + {net(total, count, h.handicap) - total} ({bowName(round.bowStyle)} handicap {h.handicap} before this round{count !== 40 ? `, scaled to ${count} targets` : ''}). Par {parFor(count)}.{count !== round.targetCount ? ' Fun shots left out.' : ''}</div></div>
-            <span class="num-big">{net(total, count, h.handicap)}</span></div>
-        : <div class="sub">No {bowName(round.bowStyle)} handicap before this round: it needs 3 finished, fully scored rounds with that bow.</div>)}
+            <span class="num-big">{net(total, count, h.handicap)}</span></div>}
       {mult != null && <div class="row between" style="flex-wrap:nowrap"><div><b>With the class multiplier</b>
           <div class="sub">{total} × {mult.toFixed(2)} ({classLine(round)}){count !== round.targetCount ? ', fun shots left out' : ''}</div></div>
           <span class="num-big">{applyMultiplier(total, mult)}</span></div>}

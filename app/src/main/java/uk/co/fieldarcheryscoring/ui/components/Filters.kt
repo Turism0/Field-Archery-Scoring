@@ -1,9 +1,12 @@
 package uk.co.fieldarcheryscoring.ui.components
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
@@ -11,12 +14,15 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import uk.co.fieldarcheryscoring.domain.PersonalStats.Period
 
 /**
  * A filter chip that opens a menu: "Bow: Longbow". [selected] null shows [anyLabel] and the chip unselected.
@@ -88,5 +94,53 @@ fun <T> MultiChoiceChip(
                 )
             }
         }
+    }
+}
+
+/**
+ * "When" (3.2.40, Pete: one date choice for Score history and Stats): all time, the last 12 months, a year you have
+ * rounds in ([years], newest first) or chosen dates.
+ */
+@Composable
+fun WhenFilterChip(period: Period, years: List<Int>, onChange: (Period) -> Unit, modifier: Modifier = Modifier) {
+    var pickDates by remember { mutableStateOf(false) }
+    FilterMenuChip(
+        title = "When",
+        anyLabel = Period.All.label,
+        options = listOf<Period>(Period.Last12Months) + years.map { Period.InYear(it) },
+        selected = period.takeUnless { it == Period.All },
+        optionLabel = { it.label },
+        onSelect = { onChange(it ?: Period.All) },
+        modifier = modifier,
+        extra = listOf("Choose dates…" to { pickDates = true }),
+        selectedText = (period as? Period.Between)?.let { b ->
+            when {
+                b.from != null && b.to != null -> "${b.from.format(UkDate)} – ${b.to.format(UkDate)}"
+                b.from != null -> "From ${b.from.format(UkDate)}"
+                else -> "To ${b.to?.format(UkDate)}"
+            }
+        },
+    )
+    if (pickDates) {
+        val current = period as? Period.Between
+        var from by remember { mutableStateOf(current?.from) }
+        var to by remember { mutableStateOf(current?.to) }
+        AlertDialog(
+            onDismissRequest = { pickDates = false },
+            title = { Text("Rounds between") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    DateField(label = "From", date = from, onDate = { from = it }, allowClear = true)
+                    DateField(label = "To", date = to, onDate = { to = it }, allowClear = true)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onChange(if (from == null && to == null) Period.All else Period.Between(from, to))
+                    pickDates = false
+                }) { Text("Show") }
+            },
+            dismissButton = { TextButton(onClick = { pickDates = false }) { Text("Cancel") } },
+        )
     }
 }

@@ -28,7 +28,7 @@ export function Friends() {
   if (!account) return <>
     <Bar title="Friends" />
     <main><Card title="Sign in to use Friends" sub="Friends can see each other's finished scorecards and stats.">
-      <button class="filled" onClick={() => go('/profile')}>Go to Profile</button></Card></main>
+      <button class="filled" onClick={() => go('/account')}>Sign in</button></Card></main>
   </>
 
   return (

@@ -47,7 +47,7 @@ export function Join({ code: startCode }: { code: string }) {
     <>
       <Bar title="Join a live group" />
       <main class="form">
-        {!account && <div class="card err">Sign in (Profile) to join a live group.</div>}
+        {!account && <div class="card err row between"><span>Sign in to join a live group.</span><button onClick={() => go('/account')}>Sign in</button></div>}
         <Card title="Group code" sub="Scan the QR on the host's phone, or type the 6-character code. You need to be signed in, and the web app needs signal for live groups.">
           <button class="tonal" style="align-self:flex-start" onClick={() => setScanning(true)}>Scan QR code</button>
           <input class="code" autocapitalize="characters" autocomplete="off" value={code} onInput={e => setCode(live.cleanCode((e.target as HTMLInputElement).value))} />

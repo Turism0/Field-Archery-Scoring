@@ -145,7 +145,7 @@ fun syncStatusText(lastSync: Instant?): String {
     return "Last synced ${local.format(DateTimeFormatter.ofPattern(pattern))} · pull down to sync"
 }
 
-/** "PB": a round that was a new personal best when it was shot. */
+/** "PB": your personal best round (3.2.40: one per round type and bow style, from 36- or 40-target rounds). */
 @Composable
 fun PbBadge(text: String = "PB") {
     val scheme = MaterialTheme.colorScheme

@@ -7,6 +7,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Button
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -95,6 +96,8 @@ fun HomeScreen(
     onAdmin: () -> Unit,
     onSystem: () -> Unit = {},
     onMap: () -> Unit,
+    /** 3.2.40 (Pete): the sign-in page itself (one "Sign in" button everywhere). */
+    onSignIn: () -> Unit = onProfile,
 ) {
     val summary by vm.summary.collectAsStateWithLifecycle()
     val handicaps by vm.handicaps.collectAsStateWithLifecycle()
@@ -161,7 +164,7 @@ fun HomeScreen(
             ) {
                 ConnectionNotice(online, server, updateRequired)
                 if (updateAvailable && !updateRequired) UpdateAvailableNotice(onLater = vm::dismissUpdate)
-                AccountStrip(signedIn, username, role, syncStatusText(lastSync), onProfile)
+                AccountStrip(signedIn, username, role, syncStatusText(lastSync), onProfile, onSignIn)
 
                 val s = summary
                 // Admin only for admins; hidden tiles left out (except while arranging, 2.4.01).
@@ -200,8 +203,8 @@ fun HomeScreen(
                                 subtitle = when {
                                     s == null -> " "
                                     s.finished == 0 -> "No finished rounds yet"
-                                    else -> "${s.finished} finished round${if (s.finished == 1) "" else "s"}" +
-                                        (s.best?.let { " · best $it" } ?: "")
+                                    // 3.2.40 (Pete): no "best" total here – the one PB is the best average, in History and Stats.
+                                    else -> "${s.finished} finished round${if (s.finished == 1) "" else "s"}"
                                 },
                                 onClick = onHistory,
                             )
@@ -497,7 +500,7 @@ private fun UpdateNotice() {
 
 /** "Signed in as X · Last synced 21:45 · pull down to sync", or a prompt to sign in. */
 @Composable
-private fun AccountStrip(signedIn: Boolean, username: String?, role: AccountRole, syncText: String, onProfile: () -> Unit) {
+private fun AccountStrip(signedIn: Boolean, username: String?, role: AccountRole, syncText: String, onProfile: () -> Unit, onSignIn: () -> Unit) {
     Surface(
         onClick = onProfile,
         shape = MaterialTheme.shapes.medium,
@@ -512,12 +515,17 @@ private fun AccountStrip(signedIn: Boolean, username: String?, role: AccountRole
                 )
                 Text(syncText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
-                Text("Not signed in", style = MaterialTheme.typography.titleSmall)
-                Text(
-                    "Scoring works offline. Sign in (Profile) to back up your rounds and use Friends.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Not signed in", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "Scoring works offline. Sign in to back up your rounds and use Friends.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Button(onClick = onSignIn, modifier = Modifier.padding(start = 12.dp)) { Text("Sign in") }
+                }
             }
         }
     }

@@ -5,13 +5,12 @@ import { arrowLabel, bowLabel } from '../domain/equipment'
 import { finished } from '../data/rounds'
 import { getProfile } from '../data/account'
 import {
-  availableBows, availableTypes, bowOrderOf, matchesFilter, periodLabel, periodOptions, resolveFilter, samePeriod, toggled, typeOrder,
+  availableBows, availableTypes, bowOrderOf, matchesFilter, resolveFilter, toggled, typeOrder,
   type StatsFilter,
 } from '../domain/statsFilter'
 import { ROUND_TYPE_NAMES, bowName, statsTotal, type Round, type RoundStats } from '../domain/round'
-import { MIN_TARGETS_FOR_BEST_AVERAGE, bestAverages, bests, seasons, trend, type TrendPoint } from '../domain/stats'
-import { handicapEntry, handicapHistory, personalHandicaps } from '../domain/handicap'
-import { HandicapChart } from './HandicapChart'
+import { bestAverages, seasons, trend, type TrendPoint } from '../domain/stats'
+import { WhenSelect } from './WhenSelect'
 import { Analysis } from './Analysis'
 import type { RoundType } from '../domain/scoring'
 
@@ -49,7 +48,7 @@ export function Stats() {
       <main>
         {!rounds.length ? <p class="sub" style="text-align:center">Finish a round to see your stats.</p> : <>
           <FilterBar rounds={rounds} filter={filter} onChange={change} kit={kit} />
-          {tab === 0 ? <Bests rounds={shown} all={rounds} /> : tab === 1 ? <Trends rounds={shown} types={filter.types} /> : tab === 2 ? <Seasons rounds={shown} />
+          {tab === 0 ? <Bests rounds={shown} /> : tab === 1 ? <Trends rounds={shown} types={filter.types} /> : tab === 2 ? <Seasons rounds={shown} />
             : <Analysis rounds={shown} types={filter.types} />}
         </>}
       </main>
@@ -65,9 +64,6 @@ function FilterBar({ rounds, filter, onChange, kit }: { rounds: Round[]; filter:
   const usedBows = (kit?.bows ?? []).filter(b => inStyles.some(r => r.bowId === b.id)).sort((a, b) => bowLabel(a).localeCompare(bowLabel(b)))
   const usedArrows = (kit?.arrows ?? []).filter(a => inStyles.some(r => r.arrowId === a.id && (!filter.bowId || r.bowId === filter.bowId)))
     .sort((a, b) => arrowLabel(a).localeCompare(arrowLabel(b)))
-  const now = today()
-  const periods = periodOptions()
-  const idx = periods.findIndex(p => samePeriod(p, filter.period))
   return (
     <div class="card low col" style="gap:8px">
       {types.length > 1 && <div class="row">{types.map(t => (
@@ -80,61 +76,26 @@ function FilterBar({ rounds, filter, onChange, kit }: { rounds: Round[]; filter:
         optionLabel={id => bowLabel(usedBows.find(b => b.id === id)!)} onChange={id => onChange({ ...filter, bowId: id ?? null, arrowId: null })} />}
       {(usedArrows.length > 1 || filter.arrowId) && <Select label="Arrows" value={filter.arrowId ?? undefined} options={usedArrows.map(a => a.id)} none="Any arrows"
         optionLabel={id => arrowLabel(usedArrows.find(a => a.id === id)!)} onChange={id => onChange({ ...filter, arrowId: id ?? null })} />}
-      <label class="field">Dates
-        <select value={String(idx)} onChange={e => onChange({ ...filter, period: periods[Number((e.target as HTMLSelectElement).value)] })}>
-          {periods.map((p, i) => <option value={String(i)}>{periodLabel(p, now)}</option>)}
-        </select></label>
+      {/* 3.2.40 (Pete): the same date choice as Score history. */}
+      <div class="filters"><WhenSelect period={filter.period} shootDates={rounds.map(r => r.shootDate)} onChange={p => onChange({ ...filter, period: p })} /></div>
     </div>
   )
 }
 
-function Bests({ rounds, all }: { rounds: Round[]; all: Round[] }) {
-  // 3.2.31 (Pete): only the best 40- and 36-target totals (40 first), besides the best average.
-  const list = bests(rounds).filter(b => b.targetCount === 40 || b.targetCount === 36).sort((a, b) => b.targetCount - a.targetCount)
+function Bests({ rounds }: { rounds: Round[] }) {
+  // 3.2.40 (Pete): one PB per round type and bow style – the best average from a fully scored 36- or 40-target round.
+  // The best totals and the handicap card (it's on Handicaps) are gone.
   const avgs = bestAverages(rounds)
-  const groups = new Map<string, typeof list>()
-  for (const a of avgs) groups.set(`${a.type}|${a.bowStyle}`, [])
-  for (const b of list) { const k = `${b.type}|${b.bowStyle}`; groups.set(k, [...(groups.get(k) ?? []), b]) }
   return <>
-    {/* The handicap always uses your last 20 rounds, whatever the filters. */}
-    <HandicapSummary rounds={all} />
-    <div class="sub">Best average, and best 40- and 36-target totals, for each round type and bow style in these dates, from fully scored rounds. Best average counts rounds of {MIN_TARGETS_FOR_BEST_AVERAGE}+ targets.</div>
-    {!groups.size && <p>No fully scored rounds match these filters.</p>}
-    <div class="grid2">{[...groups.entries()].map(([k, l]) => {
-      const [type, bow] = k.split('|') as [RoundType, string]
-      const a = avgs.find(x => x.type === type && x.bowStyle === bow)
-      return (
-        <Card title={`${ROUND_TYPE_NAMES[type]} · ${bowName(bow)} (${bow})`}>
-          {a && <button class="row between plain" onClick={() => go(`/card/${a.round.id}`)}>
-            <span><b>Best average {perWhat(type)}</b><div class="sub">{roundLine(a.round)}</div></span><span class="num-big">{one(a.average)}</span></button>}
-          {l.map(pb => (
-            <button class="row between plain" onClick={() => go(`/card/${pb.best.id}`)}>
-              <span><b>{pb.targetCount} targets</b><div class="sub">{roundLine(pb.best)}</div>
-                <div class="sub">{pb.roundsShot} round{pb.roundsShot === 1 ? '' : 's'} · average {Math.round(pb.averageTotal)}</div></span>
-              <span class="num-big">{statsTotal(pb.best)}</span>
-            </button>
-          ))}
-        </Card>
-      )
-    })}</div>
+    <div class="sub">Your PB for each round type and bow style: the best average from a fully scored 36- or 40-target round, in these dates.</div>
+    {!avgs.length && <p>No fully scored 36- or 40-target rounds match these filters.</p>}
+    <div class="grid2">{avgs.map(a => (
+      <Card title={`${ROUND_TYPE_NAMES[a.type]} · ${bowName(a.bowStyle)} (${a.bowStyle})`}>
+        <button class="row between plain" onClick={() => go(`/card/${a.round.id}`)}>
+          <span><b class="row" style="gap:8px"><span class="pb">PB</span>Average {perWhat(a.type)}</b><div class="sub">{roundLine(a.round)}</div></span><span class="num-big">{one(a.average)}</span></button>
+      </Card>
+    ))}</div>
   </>
-}
-
-/** Your personal handicap for each bow style (2.9; the details are on Handicaps). */
-function HandicapSummary({ rounds }: { rounds: Round[] }) {
-  const entries = rounds.map(handicapEntry).filter((e): e is NonNullable<typeof e> => !!e)
-  const hs = personalHandicaps(entries)
-  return (
-    <Card title="Handicap" cls="hi">
-      {!hs.length ? <div>No handicap yet: it needs 3 finished Big Game rounds with every target scored, with the same bow style.</div>
-        : hs.map(h => <>
-          <div class="row between"><span>{bowName(h.bowStyle)}</span><b class="big">{h.handicap}</b></div>
-          {/* 3.2.24 (Pete): how it's changed. */}
-          <HandicapChart points={handicapHistory(entries, h.bowStyle)} />
-        </>)}
-      <button class="plain" style="align-self:flex-start;color:inherit;text-decoration:underline" onClick={() => go('/handicap')}>How it works, and the class multipliers ›</button>
-    </Card>
-  )
 }
 
 /** A trend for each round type chosen (3.2: the filters pick the bows and dates). */

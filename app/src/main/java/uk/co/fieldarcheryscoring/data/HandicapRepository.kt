@@ -155,7 +155,7 @@ class HandicapRepository(context: Context, private val api: FieldArcheryApi, pri
     }
 
     private suspend fun <T> call(block: suspend (String) -> T): T {
-        val token = accounts.account.value?.token ?: throw ApiException(401, "not_signed_in", "Sign in (Profile) first.")
+        val token = accounts.account.value?.token ?: throw ApiException(401, "not_signed_in", "Sign in first.")
         try {
             return block(token)
         } catch (e: ApiException) {

@@ -118,7 +118,7 @@ fun FriendsScreen(
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Button(onClick = onProfile) { Text("Go to Profile") }
+                Button(onClick = onProfile) { Text("Sign in") }
             }
             return@Scaffold
         }

@@ -38,7 +38,8 @@ export function Handicaps() {
   return (
     <>
       <Bar title="Handicaps" />
-      <Tabs tabs={['My handicap', 'Multipliers', 'Calculator', 'Championships']} value={tab} onChange={setTab} />
+      {/* 3.2.40 (Pete): short names so all four fit on a phone (the Results tab is headed "Championships"). */}
+      <Tabs tabs={['Mine', 'Multipliers', 'Calculator', 'Results']} value={tab} onChange={setTab} />
       <main>
         {tab === 0 && <MyHandicap rounds={rounds ?? []} />}
         {tab === 1 && <Multipliers model={model} me={me} onChampionships={() => setTab(3)} />}

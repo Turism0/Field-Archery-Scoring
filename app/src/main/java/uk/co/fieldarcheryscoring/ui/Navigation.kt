@@ -64,6 +64,7 @@ fun FieldArcheryNavHost() {
                 onAdmin = { nav.navigate("admin") },
                 onSystem = { nav.navigate("system") },
                 onMap = { nav.navigate("map") },
+                onSignIn = { nav.navigate("account") },
             )
         }
         // Map of shoot locations → a location's page → your scorecard / a friend's scorecard.
@@ -71,7 +72,7 @@ fun FieldArcheryNavHost() {
             LocationMapScreen(
                 vm = appViewModel { c, _ -> LocationMapViewModel(c.locationPageRepository, c.accountRepository) },
                 onBack = { nav.popBackStack() },
-                onProfile = { nav.navigate("profile") },
+                onProfile = { nav.navigate("account") },   // 3.2.40: its "Sign in" button
                 onOpenLocation = { loc -> nav.navigate("location/${loc.id}") },
             )
         }
@@ -95,7 +96,7 @@ fun FieldArcheryNavHost() {
             LocationMapScreen(
                 vm = vm,
                 onBack = { nav.popBackStack() },
-                onProfile = { nav.navigate("profile") },
+                onProfile = { nav.navigate("account") },   // 3.2.40: its "Sign in" button
                 onOpenLocation = { loc -> vm.choose(roundId, loc) { nav.popBackStack() } },
                 pickMode = true,
                 roundId = roundId,
@@ -128,7 +129,7 @@ fun FieldArcheryNavHost() {
             LocationMapScreen(
                 vm = appViewModel { c, _ -> LocationMapViewModel(c.locationPageRepository, c.accountRepository) },
                 onBack = { nav.popBackStack() },
-                onProfile = { nav.navigate("profile") },
+                onProfile = { nav.navigate("account") },   // 3.2.40: its "Sign in" button
                 onOpenLocation = {},
                 placeId = entry.arguments?.getString("locationId"),
                 placeName = entry.arguments?.getString("name"),
@@ -206,7 +207,7 @@ fun FieldArcheryNavHost() {
             FriendsScreen(
                 vm = appViewModel { c, _ -> FriendsViewModel(c.friendsRepository, c.accountRepository, c.handicapRepository, c.archerNamesStore) },
                 onBack = { nav.popBackStack() },
-                onProfile = { nav.navigate("profile") },
+                onProfile = { nav.navigate("account") },   // 3.2.40: its "Sign in" button
                 onOpenFriend = { f -> nav.navigate("friend/${f.archerId}/${f.username}") },
                 onOpenOffer = { o -> nav.navigate("offer/${o.roundId}/${o.fromUsername}") },
             )
@@ -330,6 +331,7 @@ fun FieldArcheryNavHost() {
                 roundType = roundType,
                 onBack = { nav.popBackStack() },
                 onEditProfile = { nav.navigate("profile") },
+                onSignIn = { nav.navigate("account") },
                 onStarted = { id ->
                     nav.navigate(scoringRoute(id)) { popUpTo("home") }
                 },

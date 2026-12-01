@@ -26,6 +26,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -73,6 +74,8 @@ fun NewRoundScreen(
     onStarted: (String) -> Unit,
     /** Live group made: open its lobby. */
     onLive: (groupId: String) -> Unit = {},
+    /** 3.2.40 (Pete): the sign-in page. */
+    onSignIn: () -> Unit = onEditProfile,
 ) {
     val form by vm.form.collectAsStateWithLifecycle()
     val equipment by vm.equipmentChoice.collectAsStateWithLifecycle()
@@ -151,8 +154,11 @@ fun NewRoundScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         if (!vm.signedIn) {
-                            Text("Sign in (Profile) to make a live group.", color = MaterialTheme.colorScheme.error,
-                                style = MaterialTheme.typography.bodySmall)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Sign in to make a live group.", Modifier.weight(1f), color = MaterialTheme.colorScheme.error,
+                                    style = MaterialTheme.typography.bodySmall)
+                                TextButton(onClick = onSignIn) { Text("Sign in") }
+                            }
                         }
                         LiveMethod.entries.forEach { m ->
                             Row(
@@ -203,7 +209,8 @@ fun NewRoundScreen(
                     selected = f.ageGroup,
                     optionLabel = { it.displayName },
                     onSelect = { g -> vm.update { it.copy(ageGroupChoice = g) } },
-                    supportingText = f.ageGroupSource.replaceFirstChar { it.uppercase() },
+                    // 3.2.40 (Pete): no "Not set" under an empty box.
+                    supportingText = f.ageGroupSource.takeIf { f.ageGroup != null }?.replaceFirstChar { it.uppercase() },
                 )
                 OptionDropdown(
                     label = "Bow style",
@@ -297,9 +304,12 @@ fun NewRoundScreen(
                         ) { Text("Add guest") }
                     }
                     if (friends.isEmpty() && f.canAddMember) {
-                        Text(
-                            if (!vm.signedIn) "Sign in (Profile) to add friends; guests can be added any time."
-                            else "No friends to add. Open Friends once with signal to load your list.",
+                        if (!vm.signedIn) Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Sign in to add friends; guests can be added any time.", Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            TextButton(onClick = onSignIn) { Text("Sign in") }
+                        } else Text(
+                            "No friends to add. Open Friends once with signal to load your list.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

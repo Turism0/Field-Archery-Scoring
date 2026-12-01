@@ -75,21 +75,25 @@ class PersonalStatsTest {
         )
         assertEquals(setOf("6"), PersonalStats.personalBestIds(rounds))
         val more = rounds + round("bb", "2026-06-01", 14, bow = BowStyle.BAREBOW) + round("short", "2026-07-01", 21, targets = 3)
-        assertEquals(setOf("bb", "short"), PersonalStats.personalBestIds(more))
+        assertEquals(setOf("6", "bb"), PersonalStats.personalBestIds(more))   // 3.2.40: a 3-target round is never a PB
         assertEquals("4", PersonalStats.previousBest(rounds.first { it.id == "5" }, rounds)?.id)
         assertNull(PersonalStats.previousBest(rounds.first { it.id == "1" }, rounds))
     }
 
     @Test
-    fun bestAverageIgnoresShortRounds() {
+    fun bestAverageIsFrom36Or40TargetRoundsOnly() {
+        // 3.2.40 (Pete): only 36- and 40-target rounds count for the PB.
         val rounds = listOf(
             round("short", "2026-01-01", 24, targets = 10),
-            round("half", "2026-02-01", 19, targets = 18),
+            round("half", "2026-02-01", 21, targets = 18),
+            round("odd", "2026-02-15", 20, targets = 38),
             round("full", "2026-03-01", 18),
+            round("forty", "2026-04-01", 17, targets = 40),
         )
         val best = PersonalStats.bestAverages(rounds).single()
-        assertEquals("half", best.round.id)
-        assertEquals(19.0, best.average, 0.001)
+        assertEquals("full", best.round.id)
+        assertEquals(18.0, best.average, 0.001)
+        assertEquals(setOf("full"), PersonalStats.personalBestIds(rounds))
     }
 
     @Test

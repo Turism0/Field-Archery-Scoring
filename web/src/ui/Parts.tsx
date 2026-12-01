@@ -48,9 +48,9 @@ export function RunningStats({ s, targetCount, compact, noTotal, remaining, disp
           <div><b>{s.wounds}</b><span>Wound</span></div>
           <div><b>{s.misses}</b><span>Miss</span></div>
         </div>
-        {!compact && <div class="stats four">
+        {!compact && <div class={`stats ${s.byArrow.length + (s.overrides ? 1 : 0) === 4 ? 'four' : ''}`}>
           {s.byArrow.map((c, i) => <div><b>{c}</b><span>{big ? `${ordinal(i + 1)} arrow` : `Kill ${ordinal(i + 1)}`}</span></div>)}
-          <div style={s.overrides ? '' : 'opacity:.5'}><b>{s.overrides}</b><span>Overrides</span></div>
+          {s.overrides > 0 && <div><b>{s.overrides}</b><span>Typed in</span></div>}
         </div>}
       </>}
     </div>

@@ -103,7 +103,7 @@ export function checkText(s: LiveState, n: number, card: string, iEntered: boole
 
 async function token(): Promise<string> {
   const a = await getAccount()
-  if (!a) throw new ApiError(401, 'not_signed_in', 'Sign in (Profile) to use live groups.')
+  if (!a) throw new ApiError(401, 'not_signed_in', 'Sign in to use live groups.')
   return a.token
 }
 

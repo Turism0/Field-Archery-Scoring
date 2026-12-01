@@ -364,7 +364,7 @@ class LiveGroupRepository(
      * Works with no signal: the server is told when there is. Returns the code.
      */
     suspend fun create(groupId: String, method: LiveMethod, expected: Int = 0): String {
-        val account = accounts.account.value ?: throw ApiException(401, "not_signed_in", "Sign in (Profile) to use live groups.")
+        val account = accounts.account.value ?: throw ApiException(401, "not_signed_in", "Sign in to use live groups.")
         val local = rounds.groupRounds(groupId)
         val mine = local.first { it.groupRole == GroupRole.SCORER }
         val members = local.filter { it.groupRole != GroupRole.MIRROR }.sortedBy { it.groupOrder ?: 0 }.mapIndexed { i, r ->
@@ -429,7 +429,7 @@ class LiveGroupRepository(
      * this phone. Returns the group id.
      */
     suspend fun join(code: String, archerClass: ArcherClass, ageGroup: AgeGroup, bowStyle: BowStyle): String {
-        val account = accounts.account.value ?: throw ApiException(401, "not_signed_in", "Sign in (Profile) to use live groups.")
+        val account = accounts.account.value ?: throw ApiException(401, "not_signed_in", "Sign in to use live groups.")
         val clean = code.trim().uppercase()
         val memberId = UUID.randomUUID().toString()
         val me = LiveMember(memberId, LiveRules.JOINED, account.archerId, account.username, archerClass, ageGroup, bowStyle, 0, emptyList())
@@ -547,7 +547,7 @@ class LiveGroupRepository(
      * one wins.
      */
     suspend fun takeOver(groupId: String) {
-        val account = accounts.account.value ?: throw ApiException(401, "not_signed_in", "Sign in (Profile) to use live groups.")
+        val account = accounts.account.value ?: throw ApiException(401, "not_signed_in", "Sign in to use live groups.")
         val me = myMemberId(groupId) ?: return
         lock.withLock {
             val r = replicas.value[groupId] ?: throw ApiException(404, "no_such_group", "That group isn't on this phone.")
@@ -1367,7 +1367,7 @@ class LiveGroupRepository(
         .put("roundId", me.memberId)
 
     private fun token(): String = accounts.account.value?.token
-        ?: throw ApiException(401, "not_signed_in", "Sign in (Profile) to use live groups.")
+        ?: throw ApiException(401, "not_signed_in", "Sign in to use live groups.")
 
     private suspend fun <T> call(block: suspend () -> T): T {
         try {

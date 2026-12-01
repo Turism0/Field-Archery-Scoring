@@ -185,7 +185,7 @@ private fun HitsCard(rounds: List<Round>, type: RoundType) {
         subtitle = if (woodsman) "Each target: killed, wounded only, or nothing." else "The scoring hit on each animal, or a miss.",
     ) {
         if (rounds.size > 10) HitBar("Last 10 rounds", recent, woodsman)
-        HitBar("All ${rounds.size} rounds", all, woodsman)
+        HitBar(if (rounds.size == 1) "The 1 round" else "All ${rounds.size} rounds", all, woodsman)
         HitLegend(woodsman)
         if (overTime.size >= 2) {
             Text("Over time", style = MaterialTheme.typography.titleSmall)

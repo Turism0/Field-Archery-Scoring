@@ -102,7 +102,8 @@ fun HandicapCalculatorScreen(
     val model by vm.model.collectAsStateWithLifecycle()
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    val tabs = listOfNotNull("My handicap", "Multipliers", "Calculator", if (champs != null) "Championships" else null)
+    // 3.2.40 (Pete): short names so all four fit on a phone (the Results tab is headed "Championships").
+    val tabs = listOfNotNull("Mine", "Multipliers", "Calculator", if (champs != null) "Results" else null)
 
     Scaffold(
         topBar = {
@@ -111,9 +112,8 @@ fun HandicapCalculatorScreen(
                     title = { Text("Handicaps") },
                     navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
                 )
-                // 3.2.35: scrollable, so four tabs fit on a phone.
-                androidx.compose.material3.PrimaryScrollableTabRow(selectedTabIndex = tab, edgePadding = 0.dp) {
-                    tabs.forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) }) }
+                PrimaryTabRow(selectedTabIndex = tab) {
+                    tabs.forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t, maxLines = 1, softWrap = false) }) }
                 }
             }
         },

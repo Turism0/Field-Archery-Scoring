@@ -4,6 +4,19 @@ Android app for scoring field archery rounds (Big Game and Woodsman). Works full
 
 **Stack:** Kotlin, Jetpack Compose (Material 3), Room (SQLite), Navigation Compose, WorkManager, osmdroid (OpenStreetMap). minSdk 26, targetSdk 36, compileSdk 36. AGP 9.5.2 (built-in Kotlin 2.4), Gradle 9.6, KSP 2.3, Room 2.8.
 
+## Version 3.2.40
+
+- **3.2.40 (app and web app; API version only; no SQL): look and feel tidy-up from the UX review (Pete).**
+  - **Stats dates** are the same choice as Score history: When – All time (the default), Last 12 months, a year or Choose dates. A choice saved before is kept if it was "Last 1 year (rolling)" (now Last 12 months); others start again on All time.
+  - **One PB per bow style**: the PB (badge, scorecard "Personal best" card, Stats → Bests) is the best average per animal from a fully scored **36- or 40-target** round, per round type and bow style. Stats → Bests shows just that (the best totals are gone), and Home's Score history tile no longer shows a "best" total.
+  - **Sign in**: one "Sign in" button that goes straight to the sign-in page – Home, Friends, Shoot locations, New round (live group / adding friends) and Join (web); "Sign in (Profile)" and "Go to Profile" are gone. Web: Friends no longer shows a blank page when signed out.
+  - **Profile (web)**: Save is a bar at the bottom, like the Android app.
+  - **Scorecard**: the floating "Edit scores" button is gone (the ✎ in the top bar does it); the "Handicap competition" card only shows when there's a handicap or multiplier; "Overrides 0" is gone – typed-in scores show as "Typed in" only when there are some.
+  - **Scoring**: the ⋮ menu by the target type is gone – "Override target N score" and "Clear target N" are in the top bar's ⋮ menu. **Live groups** move on through the archers on a target but not on to the next target (tap Next target); opening an archer who's already scored no longer moves you on. Web: live groups now move through the archers too.
+  - **Handicaps** tabs: Mine · Multipliers · Calculator · Results (fit on a phone; Results is headed "Championships").
+  - **Score history and Stats filters** wrap onto a second line instead of running off the side.
+  - New round: no "Not set" under an empty Age group; Profile only mentions "automatic" when there's a date of birth. Analysis: "The 1 round" (not "All 1 rounds"). Stats no longer repeats the handicap card (it's on Handicaps).
+
 ## Version 3.2.39
 
 - **3.2.39 (app and web app; API version only; no SQL): your private locations in their own colour (Pete).**

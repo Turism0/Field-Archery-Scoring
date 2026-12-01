@@ -98,7 +98,8 @@ fun RunningStats(
                     stats.byArrow.forEach { (arrow, count) ->
                         SmallStat(if (stats.maxPerAnimal == BigGameScoring.MAX_PER_ANIMAL) "${ordinal(arrow)} arrow" else "Kill ${ordinal(arrow)}", count)
                     }
-                    SmallStat("Overrides", stats.overrides, dimWhenZero = true)
+                    // 3.2.40 (Pete): only when there are some, and in plain words.
+                    if (stats.overrides > 0) SmallStat("Typed in", stats.overrides)
                 }
             }
         }
@@ -138,21 +139,17 @@ fun HandicapCard(round: Round, model: HandicapModel?, own: OwnHandicap? = null, 
     val total = round.statsPoints
     val count = round.statsTargetCount
     val mult = model?.multiplier(HandicapModel.Archer(round.bowStyle, round.archerClass, round.ageGroup))
-    if (own == null && mult == null) return
+    // 3.2.40 (Pete): nothing to show without a handicap or multiplier (no "No handicap before this round" card).
+    val h = own?.handicap
+    if (h == null && mult == null) return
     Card(
         modifier = modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
     ) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Handicap competition", style = MaterialTheme.typography.titleMedium)
-            if (own != null) {
-                val h = own.handicap
-                if (h == null) {
-                    Text(
-                        "No ${round.bowStyle.displayName} handicap before this round: it needs 3 finished, fully scored rounds with that bow.",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                } else {
+            if (h != null) {
+                run {
                     val net = PersonalHandicap.net(total, count, h.handicap)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {

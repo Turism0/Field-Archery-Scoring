@@ -153,7 +153,7 @@ export function syncNow(): Promise<SyncReport> {
 
 async function doSync(): Promise<SyncReport> {
   const account = await getAccount()
-  if (!account) return { ok: false, message: 'Sign in (Profile) to back up your rounds.' }
+  if (!account) return { ok: false, message: 'Sign in to back up your rounds.' }
   await claimDeviceData(account)
   const token = account.token
   try {

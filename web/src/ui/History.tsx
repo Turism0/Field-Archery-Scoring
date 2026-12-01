@@ -4,12 +4,13 @@ import { arrowLabel, bowLabel } from '../domain/equipment'
 import { allRounds, getKv } from '../data/db'
 import { RoundCard } from './Parts'
 import { useState } from 'preact/hooks'
-import { Bar, Dialog, Field, go, today, ukDate, useData, useDesktop } from './common'
+import { Bar, go, today, useData, useDesktop } from './common'
+import { WhenSelect } from './WhenSelect'
 import { ExportDialog } from './Export'
 import { finished } from '../data/rounds'
 import { weatherMap } from '../data/weather'
 import { ROUND_TYPE_NAMES, bowName } from '../domain/round'
-import { HISTORY_SORTS, bowOrder, inPeriod, periodLabel, personalBestIds, sortHistory, years, type HistorySort, type Period } from '../domain/stats'
+import { HISTORY_SORTS, bowOrder, inPeriod, periodLabel, personalBestIds, sortHistory, type HistorySort, type Period } from '../domain/stats'
 import { type RoundType } from '../domain/scoring'
 import { notesMatch } from '../domain/roundNotes'
 
@@ -29,7 +30,6 @@ export function History() {
     return c
   }) ?? {}
   const [f, setF] = useState<Filter>(NONE)
-  const [dates, setDates] = useState<{ from?: string; to?: string } | null>(null)
   const [exporting, setExporting] = useState(false)
   // 3.2.01 (Pete): newest first, oldest first, or by average per animal either way.
   const [sort, setSort] = useState<HistorySort>('DATE_DESC')
@@ -49,9 +49,6 @@ export function History() {
   const usedArrows = (kit?.arrows ?? []).filter(a => rounds.some(r => r.arrowId === a.id)).sort((a, b) => arrowLabel(a).localeCompare(arrowLabel(b)))
   const active = f.type || f.bow || f.bowId || f.arrowId || f.location || f.period.kind !== 'all' || !!f.search.trim()
   const hasNotes = rounds.some(r => r.notes)
-  const periodValue = f.period.kind === 'all' ? '' : f.period.kind === 'year' ? `y${f.period.year}` : f.period.kind === '12m' ? '12m' : 'dates'
-  const fmt = (p: { from?: string; to?: string }) =>
-    p.from && p.to ? `${ukDate(p.from)} – ${ukDate(p.to)}` : p.from ? `From ${ukDate(p.from)}` : p.to ? `To ${ukDate(p.to)}` : 'Dates…'
 
   return (
     <>
@@ -75,15 +72,7 @@ export function History() {
               <option value="">Arrows: All</option>{usedArrows.map(a => <option value={a.id}>{arrowLabel(a)}</option>)}</select>}
             {(locations.length > 0 || f.location) && <select class={f.location ? 'on' : ''} value={f.location ?? ''} onChange={e => setF({ ...f, location: (e.target as HTMLSelectElement).value || undefined })}>
               <option value="">Location: All</option>{locations.map(l => <option value={l}>{l}</option>)}</select>}
-            <select class={f.period.kind !== 'all' ? 'on' : ''} value={periodValue} onChange={e => {
-              const v = (e.target as HTMLSelectElement).value
-              if (v === 'dates') setDates(f.period.kind === 'between' ? f.period : {})
-              else setF({ ...f, period: v === '' ? { kind: 'all' } : v === '12m' ? { kind: '12m' } : { kind: 'year', year: Number(v.slice(1)) } })
-            }}>
-              <option value="">When: All time</option><option value="12m">Last 12 months</option>
-              {years(rounds.map(r => r.shootDate)).map(y => <option value={`y${y}`}>{y}</option>)}
-              <option value="dates">{f.period.kind === 'between' ? fmt(f.period) : 'Choose dates…'}</option>
-            </select>
+            <WhenSelect period={f.period} shootDates={rounds.map(r => r.shootDate)} onChange={p => setF({ ...f, period: p })} />
             <select aria-label="Sort" class={sort !== 'DATE_DESC' ? 'on' : ''} value={sort} onChange={e => setSort((e.target as HTMLSelectElement).value as HistorySort)}>
               {HISTORY_SORTS.map(s => <option value={s.code}>Sort: {s.name}</option>)}</select>
           </div>
@@ -97,12 +86,6 @@ export function History() {
       </main>
       <ExportDialog open={exporting} rounds={list} onClose={() => setExporting(false)}
         what={active ? `The ${list.length} round${list.length === 1 ? '' : 's'} matching your filters.` : `All ${list.length} finished round${list.length === 1 ? '' : 's'}.`} />
-      <Dialog open={!!dates} title="Rounds between" onClose={() => setDates(null)}
-        actions={<><button onClick={() => setDates(null)}>Cancel</button>
-          <button onClick={() => { setF({ ...f, period: { kind: 'between', ...dates } }); setDates(null) }}>Show</button></>}>
-        <Field label="From (optional)"><input type="date" value={dates?.from ?? ''} onInput={e => setDates({ ...dates, from: (e.target as HTMLInputElement).value || undefined })} /></Field>
-        <Field label="To (optional)"><input type="date" value={dates?.to ?? ''} onInput={e => setDates({ ...dates, to: (e.target as HTMLInputElement).value || undefined })} /></Field>
-      </Dialog>
     </>
   )
 }

@@ -119,6 +119,20 @@ export function Scoring({ id, target: startTarget }: { id: string; target?: numb
   // saved (matched) scores, or moving to the next archer sent you back to target 1 until the other scorer caught up.
   useEffect(() => { if (shown && (n === 0 || n > shown.targetCount || !canGoTo(shown, n))) setN(firstUnscored(shown) ?? 1) }, [shown?.id, shown?.targetCount, !!s])
 
+  // Live groups (as the app, 3.2.40 Pete): once the archer on screen has just been scored on this target, go to the
+  // next archer still to score on it – only through the group, never on to the next target (Next target does that).
+  const viewed = useRef<{ key: string; done: boolean } | null>(null)
+  useEffect(() => {
+    if (!isLive || !shown || n === 0) return
+    const key = `${current}|${n}`
+    const done = isComplete(target(shown, n))
+    const before = viewed.current
+    viewed.current = { key, done }
+    if (!before || before.key !== key || before.done || !done) return   // a different card or target, or not just scored
+    const next = group.find(m => m.id !== current && n <= m.targetCount && !isComplete(target(m, n)))
+    if (next) setCurrent(next.id)
+  }, [shown, n, current, isLive])
+
   if (!round || !shown || n === 0) return <Bar title="Round" onBack={() => go('/')} />
   const t = target(shown, n)
   const inGroup = group.length > 1
@@ -191,6 +205,10 @@ export function Scoring({ id, target: startTarget }: { id: string; target?: numb
         <button class="icon" aria-label="Scorecard" onClick={() => setAsk('card')}>☰</button>
         <Menu items={[
           finished ? { text: `Reopen ${what}`, onClick: () => setStatus(round, 'IN_PROGRESS') } : { text: `Finish ${what}`, onClick: () => setAsk('finish') },
+          // 3.2.40 (Pete): this target's override and clear live here (no second menu by the target type).
+          t.type !== 'FUN' && { text: t.overridePoints != null ? `Edit target ${n} override` : `Override target ${n} score`,
+            onClick: () => { setOverrideText(String(totalPoints(t))); setOverrideOpen(true) } },
+          t.type !== 'FUN' && { text: `Clear target ${n}`, onClick: () => edit(cleared) },
           { text: inGroup ? `Round details – ${name}` : 'Round details', onClick: () => go(`/edit/${current}`) },
           !!s && live.canTakeOver(s) && { text: 'Take over as host', onClick: () => setAsk('takeover') },
           ...liveCheck.menu,
@@ -232,10 +250,10 @@ export function Scoring({ id, target: startTarget }: { id: string; target?: numb
           {round.type === 'WOODSMAN'
             ? <WoodsmanEditor t={t} onArrow={a => edit(x => withArrow(x, a))} onUndo={() => edit(withoutLastArrow)}
                 onOverride={() => { setOverrideText(String(totalPoints(t))); setOverrideOpen(true) }} onRemoveOverride={() => edit(x => withOverride(x, null))}
-                onClear={() => edit(cleared)} />
+                />
             : <TargetEditor t={t} onType={setType} onResult={toggle}
                 onOverride={() => { setOverrideText(String(totalPoints(t))); setOverrideOpen(true) }} onRemoveOverride={() => edit(x => withOverride(x, null))}
-                onClear={() => edit(cleared)} onFun={p => edit(x => withOverride(x, p))} />}
+                onFun={p => edit(x => withOverride(x, p))} />}
         </div>
       </main>
       {own && <LocationSheet roundId={own.id} open={locOpen} onClose={() => setLocOpen(false)} />}
@@ -307,12 +325,6 @@ export function Scoring({ id, target: startTarget }: { id: string; target?: numb
   )
 }
 
-function TargetMenu({ t, onOverride, onClear }: { t: TargetScore; onOverride: () => void; onClear: () => void }) {
-  return <Menu label="Target options" items={[
-    { text: t.overridePoints != null ? 'Edit override' : 'Override score', onClick: onOverride },
-    { text: 'Clear target', onClick: onClear },
-  ]} />
-}
 
 function Overridden({ t, onEdit, onRemove }: { t: TargetScore; onEdit: () => void; onRemove: () => void }) {
   return (
@@ -347,9 +359,9 @@ function FunScorer({ t, onScore }: { t: TargetScore; onScore: (points: number | 
   )
 }
 
-function TargetEditor({ t, onType, onResult, onOverride, onRemoveOverride, onClear, onFun }: {
+function TargetEditor({ t, onType, onResult, onOverride, onRemoveOverride, onFun }: {
   t: TargetScore; onType: (type: TargetType, fan?: number) => void; onResult: (i: number, r: AnimalResult) => void
-  onOverride: () => void; onRemoveOverride: () => void; onClear: () => void; onFun: (points: number | null) => void
+  onOverride: () => void; onRemoveOverride: () => void; onFun: (points: number | null) => void
 }) {
   const multi = t.animals.length > 1
   return (
@@ -363,7 +375,6 @@ function TargetEditor({ t, onType, onResult, onOverride, onRemoveOverride, onCle
         }}>
           {(['STANDARD', 'PREDATOR_PREY', 'FAN', 'FUN'] as TargetType[]).map(x => <option value={x}>{TARGET_TYPE_NAMES[x]}</option>)}
         </select>
-        {t.type !== 'FUN' && <TargetMenu t={t} onOverride={onOverride} onClear={onClear} />}
       </div>
       {t.type === 'FUN' && <FunScorer t={t} onScore={onFun} />}
       {t.type === 'FAN' && (
@@ -414,8 +425,8 @@ function AnimalScorer({ result, available, waiting, onResult }: { result: Animal
 const ARROW_NAMES: Record<string, string> = { K: 'Kill', W: 'Wound', M: 'Miss' }
 
 /** Woodsman: one animal, each arrow in order until a kill or 3 arrows; the next arrow's tiles show what it scores. */
-function WoodsmanEditor({ t, onArrow, onUndo, onOverride, onRemoveOverride, onClear }: {
-  t: TargetScore; onArrow: (a: 'K' | 'W' | 'M') => void; onUndo: () => void; onOverride: () => void; onRemoveOverride: () => void; onClear: () => void
+function WoodsmanEditor({ t, onArrow, onUndo, onOverride, onRemoveOverride }: {
+  t: TargetScore; onArrow: (a: 'K' | 'W' | 'M') => void; onUndo: () => void; onOverride: () => void; onRemoveOverride: () => void
 }) {
   const done = woodsmanFinished(t.arrows)
   const nextNo = t.arrows.length + 1
@@ -424,7 +435,6 @@ function WoodsmanEditor({ t, onArrow, onUndo, onOverride, onRemoveOverride, onCl
       <div class="target-head">
         {/* 2.7.06: no "Target N" or "Woodsman" here; the top bar already says both */}
         <div class="grow sub">Shoot until you kill it, up to 3 arrows</div>
-        <TargetMenu t={t} onOverride={onOverride} onClear={onClear} />
       </div>
       {t.overridePoints != null ? <Overridden t={t} onEdit={onOverride} onRemove={onRemoveOverride} /> : <>
         <div class="arrows3">

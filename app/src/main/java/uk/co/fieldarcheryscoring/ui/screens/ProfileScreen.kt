@@ -150,7 +150,9 @@ fun ProfileScreen(vm: ProfileViewModel, onBack: () -> Unit, onAccount: () -> Uni
                     optionLabel = { it.displayName },
                     onSelect = { g -> vm.update { it.copy(ageGroupManual = g) } },
                     noneLabel = if (fromDob != null) "Automatic (${fromDob.displayName} today)" else "Not set",
-                    supportingText = "Leave on automatic to work it out from your date of birth",
+                    // 3.2.40 (Pete): only talk about "automatic" when it is offered.
+                    supportingText = if (fromDob != null) "Leave on automatic to work it out from your date of birth"
+                        else "Add your date of birth above to have it worked out automatically",
                 )
                 OptionDropdown(
                     label = "Main bow style",

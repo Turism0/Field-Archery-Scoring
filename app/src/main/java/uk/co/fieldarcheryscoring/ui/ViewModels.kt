@@ -164,7 +164,7 @@ abstract class SyncingViewModel(
                 RoundSyncer.Outcome.DONE ->
                     if (report.skipped > 0) "Synced, but ${report.skipped} round(s) couldn't be read. Update the app?"
                     else "Up to date"
-                RoundSyncer.Outcome.NOT_SIGNED_IN -> "Sign in (Profile) to back up and sync your rounds."
+                RoundSyncer.Outcome.NOT_SIGNED_IN -> "Sign in to back up and sync your rounds."
                 RoundSyncer.Outcome.RETRY_LATER -> report.message ?: "The server isn't available at the moment. It'll try again."
                 RoundSyncer.Outcome.SIGNED_OUT -> "Your sign-in has expired. Sign in again in Profile."
                 RoundSyncer.Outcome.FAILED -> "Sync problem: ${report.message}"
@@ -2373,27 +2373,28 @@ class ScoringViewModel(
 
     /** Was the target on screen scored the last time the group changed? (A change to scored moves everyone on.) */
     private var viewedWasComplete: Boolean? = null
+    /** 3.2.40: which card and target that was, so opening an already scored archer doesn't count as "just scored". */
+    private var viewedKey: String? = null
 
     /**
      * Live groups move on automatically: when the archer on screen has just been scored on this target, go to the next
-     * one still to score (by target, then scoring order), on every phone.
+     * archer still to score on it (scoring order), on every phone. 3.2.40 (Pete): only through the group – once everyone
+     * is scored, the phone stays on this target until Next target is tapped.
      */
     private fun followGroup(members: List<GroupMember>) {
         val viewing = members.firstOrNull { it.roundId == _roundId.value } ?: return
         val n = _targetNo.value
         if (n == 0) return
         val complete = viewing.round.target(n).isComplete
-        val justScored = viewedWasComplete == false && complete
+        val key = "${viewing.roundId}|$n"
+        val justScored = viewedKey == key && viewedWasComplete == false && complete
         viewedWasComplete = complete
+        viewedKey = key
         if (!justScored) return
-        val targets = members.maxOfOrNull { it.round.targetCount } ?: return
-        for (t in 1..targets) {
-            val next = members.firstOrNull { t <= it.round.targetCount && !it.round.target(t).isComplete } ?: continue
-            setRound(next.roundId)
-            setTarget(t)
-            viewedWasComplete = false
-            return
-        }
+        val next = members.firstOrNull { n <= it.round.targetCount && !it.round.target(n).isComplete } ?: return
+        setRound(next.roundId)
+        viewedWasComplete = false
+        viewedKey = "${next.roundId}|$n"
     }
 
     /** In a live group: can this phone score the card on screen? (Always true otherwise.) */

@@ -13,35 +13,30 @@ class StatsFilterTest {
     private fun r(id: String, date: String, bow: BowStyle, type: RoundType = RoundType.BIG_GAME) = Round(
         id, d(date), 36, ArcherClass.GENTS, AgeGroup.ADULT, bow, RoundStatus.COMPLETED, emptyList(), type = type,
     )
-    private val rolling1 = StatsFilter.Period(StatsFilter.PeriodKind.ROLLING, 1)
+    private val last12 = PersonalStats.Period.Last12Months
+    private val all = PersonalStats.Period.All
 
-    @Test fun `rolling years run back from today`() {
-        assertTrue(rolling1.contains(d("2025-11-13"), today))
-        assertFalse(rolling1.contains(d("2025-11-12"), today))
-        assertTrue(StatsFilter.Period(StatsFilter.PeriodKind.ROLLING, 3).contains(d("2023-12-01"), today))
+    @Test fun `periods are Score history's and survive saving`() {
+        // 3.2.40 (Pete): the same date choice as Score history.
+        assertTrue(last12.contains(d("2025-11-13"), today))
+        assertFalse(last12.contains(d("2025-11-12"), today))
+        val periods = listOf(all, last12, PersonalStats.Period.InYear(2024),
+            PersonalStats.Period.Between(d("2025-04-01"), null), PersonalStats.Period.Between(null, d("2025-05-01")),
+            PersonalStats.Period.Between(d("2025-04-01"), d("2025-05-01")))
+        periods.forEach { assertEquals(it, StatsFilter.decodePeriod(StatsFilter.encodePeriod(it))) }
+        // Saved before 3.2.40: the old default (last year rolling) becomes the last 12 months; the rest start again.
+        assertEquals(last12, StatsFilter.decodePeriod("ROLLING:1"))
+        assertEquals(null, StatsFilter.decodePeriod("CALENDAR:3"))
+        assertEquals(null, StatsFilter.decode("types=BIG_GAME;bows=CL;period=CALENDAR:5")?.period)
     }
 
-    @Test fun `calendar years include this year`() {
-        val c1 = StatsFilter.Period(StatsFilter.PeriodKind.CALENDAR, 1)
-        assertTrue(c1.contains(d("2026-01-01"), today)); assertFalse(c1.contains(d("2025-12-31"), today))
-        assertTrue(StatsFilter.Period(StatsFilter.PeriodKind.CALENDAR, 2).contains(d("2025-01-01"), today))
-        assertTrue(StatsFilter.Period(StatsFilter.PeriodKind.ALL).contains(d("2001-01-01"), today))
-    }
-
-    @Test fun labels() {
-        assertEquals("Last 1 year (rolling)", rolling1.label(today))
-        assertEquals("This year (2026)", StatsFilter.Period(StatsFilter.PeriodKind.CALENDAR, 1).label(today))
-        assertEquals("Last 3 years (2024–2026)", StatsFilter.Period(StatsFilter.PeriodKind.CALENDAR, 3).label(today))
-        assertEquals("All time", StatsFilter.Period(StatsFilter.PeriodKind.ALL).label(today))
-    }
-
-    @Test fun `first time - every type, the profile bow, the last year rolling`() {
+    @Test fun `first time - every type, the profile bow, all time`() {
         val rounds = listOf(
             r("a", "2026-01-01", BowStyle.COMPOUND_LIMITED), r("b", "2026-02-01", BowStyle.COMPOUND_LIMITED),
             r("c", "2015-04-12", BowStyle.AMERICAN_FLATBOW), r("w", "2026-03-01", BowStyle.LONGBOW, RoundType.WOODSMAN),
         )
         assertEquals(
-            StatsFilter(setOf(RoundType.BIG_GAME, RoundType.WOODSMAN), setOf(BowStyle.AMERICAN_FLATBOW), rolling1),
+            StatsFilter(setOf(RoundType.BIG_GAME, RoundType.WOODSMAN), setOf(BowStyle.AMERICAN_FLATBOW), all),
             StatsFilter.resolve(null, rounds, BowStyle.AMERICAN_FLATBOW),
         )
         assertEquals(setOf(BowStyle.COMPOUND_LIMITED), StatsFilter.resolve(null, rounds, BowStyle.BAREBOW).bows)
@@ -50,7 +45,7 @@ class StatsFilterTest {
 
     @Test fun `remembers the last choice, less anything with no rounds`() {
         val rounds = listOf(r("a", "2026-01-01", BowStyle.COMPOUND_LIMITED), r("c", "2015-04-12", BowStyle.AMERICAN_FLATBOW))
-        val five = StatsFilter.Period(StatsFilter.PeriodKind.CALENDAR, 5)
+        val five = PersonalStats.Period.InYear(2015)
         val saved = StatsFilter(setOf(RoundType.WOODSMAN, RoundType.BIG_GAME), setOf(BowStyle.AMERICAN_FLATBOW, BowStyle.LONGBOW), five)
         val back = StatsFilter.decode(saved.encode())
         assertEquals(
@@ -62,7 +57,7 @@ class StatsFilterTest {
     }
 
     @Test fun `matches type, bow and dates`() {
-        val f = StatsFilter(setOf(RoundType.BIG_GAME), setOf(BowStyle.COMPOUND_LIMITED, BowStyle.AMERICAN_FLATBOW), rolling1)
+        val f = StatsFilter(setOf(RoundType.BIG_GAME), setOf(BowStyle.COMPOUND_LIMITED, BowStyle.AMERICAN_FLATBOW), last12)
         assertTrue(f.matches(r("a", "2026-06-01", BowStyle.COMPOUND_LIMITED), today))
         assertFalse(f.matches(r("b", "2026-06-01", BowStyle.LONGBOW), today))
         assertFalse(f.matches(r("c", "2024-06-01", BowStyle.COMPOUND_LIMITED), today))

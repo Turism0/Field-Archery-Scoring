@@ -51,7 +51,8 @@ export function NewRound({ type }: { type: RoundType }) {
   // Age group: chosen for this round, else the profile's (set by hand, or from the date of birth on the shoot date).
   const fromProfile = profile.manual ?? (profile.dob ? ageGroupFor(profile.dob, date) ?? undefined : undefined)
   const age = ageChoice ?? fromProfile
-  const ageSource = ageChoice ? 'Chosen for this round' : profile.manual ? 'From profile' : profile.dob ? 'From date of birth' : 'Not set'
+  // 3.2.40 (Pete): nothing under an empty box (was "Not set").
+  const ageSource = !age ? undefined : ageChoice ? 'Chosen for this round' : profile.manual ? 'From profile' : profile.dob ? 'From date of birth' : undefined
   const group = mode !== 'solo', isLive = mode === 'live'
 
   const count = Number(targets)
@@ -97,7 +98,7 @@ export function NewRound({ type }: { type: RoundType }) {
           {mode === 'group' && <div class="sub">You score everyone on this phone, archer by archer on each target.</div>}
           {isLive && <>
             <div class="sub"><b>Everyone with the app joins on their own phone</b> with the group's code or QR, once you've created the group. Don't add them here. Needs signing in, and signal on the web app (the Android app also shares scores phone to phone with no signal).</div>
-            {!account && <div class="error">Sign in (Profile) to make a live group.</div>}
+            {!account && <div class="row between"><span class="error">Sign in to make a live group.</span><button onClick={() => go('/account')}>Sign in</button></div>}
             {METHODS.map(m => (
               <label class="row" style="align-items:flex-start;flex-wrap:nowrap">
                 <input type="radio" name="method" style="width:auto;margin-top:4px" checked={method === m.code} onChange={() => setMethod(m.code)} />
@@ -160,8 +161,9 @@ export function NewRound({ type }: { type: RoundType }) {
               <button class="outlined" disabled={!canAdd || !available.length} onClick={() => setDialog({ role: 'FRIEND' })}>Add friend</button>
               <button class="outlined" disabled={!canAdd} onClick={() => setDialog({ role: 'GUEST' })}>Add guest</button>
             </div>
-            {!available.length && canAdd && <div class="sub">{!account ? 'Sign in (Profile) to add friends; guests can be added any time.'
-              : 'No friends to add. Open Friends once with signal to load your list.'}</div>}
+            {!available.length && canAdd && (!account
+              ? <div class="row between"><span class="sub">Sign in to add friends; guests can be added any time.</span><button onClick={() => go('/account')}>Sign in</button></div>
+              : <div class="sub">No friends to add. Open Friends once with signal to load your list.</div>)}
           </Card>
         )}
         {!valid && <div class="sub">{mode === 'group' && !members.length ? 'Add at least one friend or guest to the group.'

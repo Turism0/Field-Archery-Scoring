@@ -3,7 +3,8 @@
 import { BOW_STYLES, isFullyScored, roundStats, statsTargetCount, statsTotal, type Round, type RoundStats } from './round'
 import type { RoundType } from './scoring'
 
-export const MIN_TARGETS_FOR_BEST_AVERAGE = 18
+/** 3.2.40 (Pete): only full courses count for the PB / best average – 36 or 40 targets (fun shots left out). */
+export const PB_TARGET_COUNTS = [36, 40]
 
 const typeOrder = (t: RoundType) => (t === 'BIG_GAME' ? 0 : 1)
 export const bowOrder = (code: string) => { const i = BOW_STYLES.findIndex(b => b.code === code); return i < 0 ? 99 : i }
@@ -45,8 +46,9 @@ export function bests(rounds: Round[]): PersonalBest[] {
     b.roundsShot - a.roundsShot || a.targetCount - b.targetCount)
 }
 
+/** Best average per animal (per target for Woodsman) for each round type and bow style: the PB (36 or 40 targets). */
 export function bestAverages(rounds: Round[]): BestAverage[] {
-  const list = finishedFull(rounds).filter(r => statsTargetCount(r) >= MIN_TARGETS_FOR_BEST_AVERAGE)
+  const list = rounds.filter(countsForPb)
   const out: BestAverage[] = []
   for (const l of groupBy(list, r => `${r.type}|${r.bowStyle}`).values()) {
     const best = maxBy([...l].sort(shotOrder), r => roundStats(r).averagePerAnimal ?? -1)
@@ -56,17 +58,21 @@ export function bestAverages(rounds: Round[]): BestAverage[] {
   return out.sort((a, b) => typeOrder(a.type) - typeOrder(b.type) || bowOrder(a.bowStyle) - bowOrder(b.bowStyle))
 }
 
-// ---- The PB badge (3.1.08, Pete): only your current best, by average per animal, for each round type and bow style ----
+// ---- The PB badge (3.1.08, Pete): only your current best, by average per animal, for each round type and bow style;
+//      3.2.40 (Pete): from 36- or 40-target rounds only, so there's one PB round per bow style ----
 
 /** What a PB is per: round type and bow style (rounds of any length compared on their average). */
 const pbKey = (r: Round) => `${r.type}|${r.bowStyle}`
 /** Average per animal (Woodsman: per target), fun shots left out; -1 when there's nothing scored. */
 export const pbAverage = (r: Round) => roundStats(r).averagePerAnimal ?? -1
+/** Finished, fully scored, on a 36- or 40-target course, with something scored: can be a PB. */
+export const countsForPb = (r: Round) =>
+  r.status === 'COMPLETED' && isFullyScored(r) && PB_TARGET_COUNTS.includes(statsTargetCount(r)) && pbAverage(r) >= 0
 
 /** The rounds that are your current personal best: the highest average for each round type and bow style (the first shot wins a tie). */
 export function personalBestIds(rounds: Round[]): Set<string> {
   const ids = new Set<string>()
-  for (const list of groupBy(finishedFull(rounds), pbKey).values()) {
+  for (const list of groupBy(rounds.filter(countsForPb), pbKey).values()) {
     const best = maxBy([...list].sort(shotOrder), pbAverage)
     if (best && pbAverage(best) >= 0) ids.add(best.id)
   }
@@ -75,7 +81,7 @@ export function personalBestIds(rounds: Round[]): Set<string> {
 
 /** The best earlier round of the same type and bow style, by average (what this one had to beat). */
 export function previousBest(round: Round, rounds: Round[]): Round | undefined {
-  return maxBy(finishedFull(rounds).filter(r => r.id !== round.id && pbKey(r) === pbKey(round) && shotOrder(r, round) < 0).sort(shotOrder), pbAverage)
+  return maxBy(rounds.filter(countsForPb).filter(r => r.id !== round.id && pbKey(r) === pbKey(round) && shotOrder(r, round) < 0).sort(shotOrder), pbAverage)
 }
 
 export interface TrendPoint { round: Round; date: string; average: number; rolling: number }

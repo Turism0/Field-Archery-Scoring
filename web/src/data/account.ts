@@ -16,7 +16,8 @@ export interface Profile {
 }
 export interface Friend { archerId: string; username: string }
 
-export const getAccount = () => getKv<Account>('account')
+/** The signed-in account, or null when signed out (3.2.40: was undefined, so pages waiting for it stayed blank). */
+export const getAccount = async (): Promise<Account | null> => (await getKv<Account>('account')) ?? null
 export const getProfile = async () => (await getKv<Profile>('profile')) ?? {}
 export const saveProfile = (p: Profile) => setKv('profile', p)
 export const cachedFriends = async () => (await getKv<Friend[]>('friends')) ?? []
@@ -195,11 +196,11 @@ export async function signedOutByServer() {
 
 /**
  * A call that needs the sign-in. 401 signs out here; not_admin / not_owner correct the role kept here.
- * Throws "Sign in (Profile) first." when not signed in.
+ * Throws "Sign in first." when not signed in.
  */
 export async function authed<T = any>(f: (token: string) => Promise<T>): Promise<T> {
   const a = await getAccount()
-  if (!a) throw new ApiError(401, 'not_signed_in', 'Sign in (Profile) first.')
+  if (!a) throw new ApiError(401, 'not_signed_in', 'Sign in first.')
   try { return await f(a.token) } catch (e) {
     if (e instanceof ApiError) {
       if (e.status === 401) await signedOutByServer()

@@ -1,10 +1,11 @@
 package uk.co.fieldarcheryscoring.ui.screens
 
 import uk.co.fieldarcheryscoring.domain.Equipment
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,7 +19,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -46,15 +46,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import uk.co.fieldarcheryscoring.data.RoundSummary
 import uk.co.fieldarcheryscoring.domain.HistorySort
-import uk.co.fieldarcheryscoring.domain.PersonalStats.Period
 import uk.co.fieldarcheryscoring.ui.HistoryChoices
 import uk.co.fieldarcheryscoring.ui.HistoryFilter
 import uk.co.fieldarcheryscoring.ui.HistoryViewModel
-import uk.co.fieldarcheryscoring.ui.components.DateField
 import uk.co.fieldarcheryscoring.ui.components.FilterMenuChip
 import uk.co.fieldarcheryscoring.ui.components.RoundCard
 import uk.co.fieldarcheryscoring.ui.components.SyncStatusLine
-import uk.co.fieldarcheryscoring.ui.components.UkDate
+import uk.co.fieldarcheryscoring.ui.components.WhenFilterChip
 
 /** Finished rounds with filters, a sort order (3.2.01) and PB marks. Tap one for its scorecard; pull down to sync. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -73,7 +71,6 @@ fun HistoryScreen(vm: HistoryViewModel, onBack: () -> Unit, onOpenRound: (RoundS
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
-    var pickDates by remember { mutableStateOf(false) }
 
     LaunchedEffect(message) {
         message?.let {
@@ -138,7 +135,7 @@ fun HistoryScreen(vm: HistoryViewModel, onBack: () -> Unit, onOpenRound: (RoundS
                         )
                     }
                     item(key = "filters") {
-                        HistoryFilters(filter, choices, onChange = vm::setFilter, onPickDates = { pickDates = true }, sort = sort, onSort = vm::setSort)
+                        HistoryFilters(filter, choices, onChange = vm::setFilter, sort = sort, onSort = vm::setSort)
                     }
                     if (filter.isActive) item(key = "count") {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -168,41 +165,20 @@ fun HistoryScreen(vm: HistoryViewModel, onBack: () -> Unit, onOpenRound: (RoundS
         }
     }
 
-    if (pickDates) {
-        val current = filter.period as? Period.Between
-        var from by remember { mutableStateOf(current?.from) }
-        var to by remember { mutableStateOf(current?.to) }
-        AlertDialog(
-            onDismissRequest = { pickDates = false },
-            title = { Text("Rounds between") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    DateField(label = "From", date = from, onDate = { from = it }, allowClear = true)
-                    DateField(label = "To", date = to, onDate = { to = it }, allowClear = true)
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    vm.setFilter { it.copy(period = if (from == null && to == null) Period.All else Period.Between(from, to)) }
-                    pickDates = false
-                }) { Text("Show") }
-            },
-            dismissButton = { TextButton(onClick = { pickDates = false }) { Text("Cancel") } },
-        )
-    }
 }
 
 /** Round type (only if you've shot more than one), bow, location and period; each lists only what's in your rounds. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HistoryFilters(
     f: HistoryFilter,
     c: HistoryChoices,
     onChange: ((HistoryFilter) -> HistoryFilter) -> Unit,
-    onPickDates: () -> Unit,
     sort: HistorySort,
     onSort: (HistorySort) -> Unit,
 ) {
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // 3.2.40 (Pete): the filters wrap onto more lines rather than running off the side.
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         // 3.2.01 (Pete): newest / oldest first, or highest / lowest average.
         FilterMenuChip(
             title = "Sort", anyLabel = HistorySort.DATE_DESC.label,
@@ -223,22 +199,6 @@ private fun HistoryFilters(
         if (c.locations.isNotEmpty() || f.location != null) {
             FilterMenuChip("Location", "All", c.locations, f.location, { it }, { l -> onChange { it.copy(location = l) } })
         }
-        val periods = listOf<Period>(Period.Last12Months) + c.years.map { Period.InYear(it) }
-        FilterMenuChip(
-            title = "When",
-            anyLabel = Period.All.label,
-            options = periods,
-            selected = f.period.takeUnless { it == Period.All },
-            optionLabel = { it.label },
-            onSelect = { p -> onChange { it.copy(period = p ?: Period.All) } },
-            extra = listOf("Choose dates…" to onPickDates),
-            selectedText = (f.period as? Period.Between)?.let { b ->
-                when {
-                    b.from != null && b.to != null -> "${b.from.format(UkDate)} – ${b.to.format(UkDate)}"
-                    b.from != null -> "From ${b.from.format(UkDate)}"
-                    else -> "To ${b.to?.format(UkDate)}"
-                }
-            },
-        )
+        WhenFilterChip(f.period, c.years) { p -> onChange { it.copy(period = p) } }
     }
 }

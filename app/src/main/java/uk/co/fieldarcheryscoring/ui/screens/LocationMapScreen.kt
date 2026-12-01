@@ -165,7 +165,7 @@ fun LocationMapScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text("Sign in to see shoot locations", style = MaterialTheme.typography.headlineSmall)
-                    Button(onClick = onProfile) { Text("Go to Profile") }
+                    Button(onClick = onProfile) { Text("Sign in") }
                 }
                 else -> when (val l = locations) {
                     Load.Loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))

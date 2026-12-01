@@ -127,7 +127,7 @@ class AdminRepository(private val api: FieldArcheryApi, private val accounts: Ac
 
     private suspend fun <T> call(block: suspend (String) -> T): T {
         val token = accounts.account.value?.token
-            ?: throw ApiException(401, "not_signed_in", "Sign in (Profile) first.")
+            ?: throw ApiException(401, "not_signed_in", "Sign in first.")
         try {
             return block(token)
         } catch (e: ApiException) {

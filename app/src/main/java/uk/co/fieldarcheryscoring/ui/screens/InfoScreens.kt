@@ -158,6 +158,7 @@ private data class ClassRow(val year: Int, val style: String, val cls: String, v
 fun ChampionshipsTab(vm: JsonPageViewModel, onMultipliers: () -> Unit) {
     androidx.compose.runtime.LaunchedEffect(Unit) { vm.loadOnce() }
     val page by vm.page.collectAsState()
+    Text("Championships", style = MaterialTheme.typography.titleLarge)
     Text(
         "The class multipliers are worked out from these results: a typical archer of each bow style and class at the " +
             "NFAS Nationals and 3D Championships. Statistics only – no names.",
