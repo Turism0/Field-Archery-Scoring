@@ -203,8 +203,9 @@ fun LocationMapScreen(
                         }
                         Legend(
                             Modifier.align(Alignment.BottomStart).padding(12.dp),
-                            shot = l.value.count { it.myRounds > 0 && !it.othersPrivate },
-                            total = l.value.count { !it.othersPrivate },
+                            shot = l.value.count { it.myRounds > 0 && !it.isPrivate },
+                            total = l.value.count { !it.isPrivate },
+                            myPrivate = l.value.count { it.isPrivate && !it.othersPrivate },   // 3.2.39
                             othersPrivate = if (pickMode) 0 else l.value.count { it.othersPrivate },
                         )
                         // 3.2.33 (Pete): your private locations that have a similar public one (the Locations tile badge).
@@ -429,6 +430,7 @@ private fun LocationMap(
     val shotColour = MaterialTheme.colorScheme.primary.toArgb()
     val otherColour = Color(0xFF8A8A8A).toArgb()
     val othersPrivateColour = OthersPrivateColour.toArgb()
+    val myPrivateColour = MyPrivateColour.toArgb()
     val fitted = remember { booleanArrayOf(false) }   // zoom to the pins once, not on every update
     val mapView = remember {
         MapView(context).apply {
@@ -515,6 +517,7 @@ private fun LocationMap(
                     setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
                     icon = tinted(icon, when {
                         loc.othersPrivate -> othersPrivateColour
+                        loc.isPrivate -> myPrivateColour   // 3.2.39 (Pete): your own private locations in their own colour
                         loc.myRounds > 0 -> shotColour
                         else -> otherColour
                     })
@@ -585,11 +588,12 @@ private fun tinted(pin: Drawable?, colour: Int): Drawable? =
     pin?.constantState?.newDrawable()?.mutate()?.let { d -> DrawableCompat.wrap(d).also { DrawableCompat.setTint(it, colour) } }
 
 @Composable
-private fun Legend(modifier: Modifier, shot: Int, total: Int, othersPrivate: Int = 0) {
+private fun Legend(modifier: Modifier, shot: Int, total: Int, othersPrivate: Int = 0, myPrivate: Int = 0) {
     Surface(modifier = modifier, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             LegendRow(MaterialTheme.colorScheme.primary, "Shot here ($shot)")
             LegendRow(Color(0xFF8A8A8A), "Not yet (${total - shot})")
+            if (myPrivate > 0) LegendRow(MyPrivateColour, "Your private ($myPrivate)")
             // 3.2.31 (Pete): the Owner sees other archers' private locations in their own colour.
             if (othersPrivate > 0) LegendRow(OthersPrivateColour, "Others' private ($othersPrivate)")
             Text("© OpenStreetMap contributors", style = MaterialTheme.typography.labelSmall,
@@ -608,3 +612,5 @@ private fun LegendRow(colour: Color, text: String) {
 
 /** 3.2.31: other archers' private locations on the Owner's map (purple, unlike the green / grey of the others). */
 private val OthersPrivateColour = Color(0xFF7B4FA0)
+/** 3.2.39 (Pete): your own private locations (amber). */
+private val MyPrivateColour = Color(0xFFE09B2D)

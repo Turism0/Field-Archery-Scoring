@@ -204,7 +204,7 @@ export function LocationMap({ pick, place, move = false }: { pick?: string; plac
     const style = getComputedStyle(document.documentElement)
     const shot = style.getPropertyValue('--primary').trim() || '#3a6a45'
     for (const l of list) {
-      const m = L.circleMarker([l.latitude, l.longitude], { radius: 9, color: '#fff', weight: 2, fillColor: l.othersPrivate ? OTHERS_PRIVATE : l.myRounds > 0 ? shot : '#8a8a8a', fillOpacity: 1 }).addTo(map)
+      const m = L.circleMarker([l.latitude, l.longitude], { radius: 9, color: '#fff', weight: 2, fillColor: l.othersPrivate ? OTHERS_PRIVATE : l.isPrivate ? MY_PRIVATE : l.myRounds > 0 ? shot : '#8a8a8a', fillOpacity: 1 }).addTo(map)
       const div = document.createElement('div')
       const b = document.createElement('b'); b.textContent = l.name + (l.othersPrivate ? ` (${l.createdBy ? `${l.createdBy}'s` : "someone's"} private location)` : l.isPrivate ? ' (private)' : ''); div.append(b)
       const p = document.createElement('div')
@@ -275,8 +275,9 @@ export function LocationMap({ pick, place, move = false }: { pick?: string; plac
         <Loading load={data} retry={retry}>{() => <>
           <div style="position:relative"><div ref={box} class="map" />
             {haveMe && <button class="tonal" style="position:absolute;right:10px;top:10px;z-index:500" onClick={() => meRef.current?.go()}>◎ Me</button>}</div>
-          <div class="row sub"><span class="legend" style="background:var(--primary)" /> Shot here ({list.filter(l => l.myRounds > 0 && !l.othersPrivate).length})
-            <span class="legend" style="background:#8a8a8a" /> Not yet ({list.filter(l => !l.myRounds && !l.othersPrivate).length})
+          <div class="row sub"><span class="legend" style="background:var(--primary)" /> Shot here ({list.filter(l => l.myRounds > 0 && !l.isPrivate).length})
+            <span class="legend" style="background:#8a8a8a" /> Not yet ({list.filter(l => !l.myRounds && !l.isPrivate).length})
+            {list.some(l => l.isPrivate && !l.othersPrivate) && <><span class="legend" style={`background:${MY_PRIVATE}`} /> Your private ({list.filter(l => l.isPrivate && !l.othersPrivate).length})</>}
             {!pick && list.some(l => l.othersPrivate) && <><span class="legend" style={`background:${OTHERS_PRIVATE}`} /> Others' private ({list.filter(l => l.othersPrivate).length})</>}</div>
           {!place && !!named?.length && <>
             <h3 class="section">No map pin ({named.length})</h3>
@@ -534,3 +535,5 @@ function BowStyleTable({ rows, model }: { rows: loc.BowStyleStats[]; model: Hand
 
 /** 3.2.31: other archers' private locations on the Owner's map (purple, unlike the green / grey of the others). */
 const OTHERS_PRIVATE = '#7b4fa0'
+/** 3.2.39 (Pete): your own private locations (amber). */
+const MY_PRIVATE = '#e09b2d'
