@@ -102,7 +102,7 @@ fun <T> MultiChoiceChip(
  * rounds in ([years], newest first) or chosen dates.
  */
 @Composable
-fun WhenFilterChip(period: Period, years: List<Int>, onChange: (Period) -> Unit, modifier: Modifier = Modifier) {
+fun WhenFilterChip(period: Period, years: List<Int>, modifier: Modifier = Modifier, onChange: (Period) -> Unit) {
     var pickDates by remember { mutableStateOf(false) }
     FilterMenuChip(
         title = "When",
