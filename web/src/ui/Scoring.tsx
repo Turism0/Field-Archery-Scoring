@@ -10,7 +10,7 @@ import * as live from '../data/live'
 import { canGoTo, firstUnscored, locationStatus, roundRemaining, roundStats, roundTotal, target, targetsComplete, type Round } from '../domain/round'
 import {
   FUN_MAX, HIT_NAMES, MAX_FAN, MIN_FAN, TARGET_TYPE_NAMES, WOODSMAN_MAX, animalLabel, animalPoints, arrowsAvailable, bigGamePoints, calculatedPoints,
-  cleared, isComplete, ordinal, sameResult, totalPoints, withAnimalResult, withArrow, withOverride, withType, withoutLastArrow,
+  isComplete, ordinal, sameResult, withAnimalResult, withArrow, withOverride, withType, withoutLastArrow,
   woodsmanFinished, type AnimalResult, type Hit, type TargetScore, type TargetType,
 } from '../domain/scoring'
 import { RunningStats, TargetRow, memberName, memberUsernameUnder, typeAndClass } from './Parts'
@@ -25,8 +25,6 @@ export function Scoring({ id, target: startTarget }: { id: string; target?: numb
   const round = useData(() => getRound(current), [current])
   const group = useData(async () => { const r = await getRound(id); return r ? groupOf(r) : [] }, [id]) ?? []
   const [n, setN] = useState(startTarget ?? 0)
-  const [overrideOpen, setOverrideOpen] = useState(false)
-  const [overrideText, setOverrideText] = useState('')
   // 3.2.20 (Pete): which figures show for your card and other archers' cards (⋮ → Display options, kept on this device).
   const [display, setDisplayState] = useState(readDisplay)
   const setDisplay = (d: ScoringDisplay) => { setDisplayState(d); try { localStorage.setItem(DISPLAY, encodeDisplay(d)); localStorage.removeItem(OLD_SHOW_REMAINING) } catch { /* this session only */ } }
@@ -205,10 +203,6 @@ export function Scoring({ id, target: startTarget }: { id: string; target?: numb
         <button class="icon" aria-label="Scorecard" onClick={() => setAsk('card')}>☰</button>
         <Menu items={[
           finished ? { text: `Reopen ${what}`, onClick: () => setStatus(round, 'IN_PROGRESS') } : { text: `Finish ${what}`, onClick: () => setAsk('finish') },
-          // 3.2.40 (Pete): this target's override and clear live here (no second menu by the target type).
-          t.type !== 'FUN' && { text: t.overridePoints != null ? `Edit target ${n} override` : `Override target ${n} score`,
-            onClick: () => { setOverrideText(String(totalPoints(t))); setOverrideOpen(true) } },
-          t.type !== 'FUN' && { text: `Clear target ${n}`, onClick: () => edit(cleared) },
           { text: inGroup ? `Round details – ${name}` : 'Round details', onClick: () => go(`/edit/${current}`) },
           !!s && live.canTakeOver(s) && { text: 'Take over as host', onClick: () => setAsk('takeover') },
           ...liveCheck.menu,
@@ -249,10 +243,10 @@ export function Scoring({ id, target: startTarget }: { id: string; target?: numb
         <div class={`col score-area ${t.animals.length > 1 ? 'multi' : ''}`} style={canScore ? '' : 'opacity:.55'}>
           {round.type === 'WOODSMAN'
             ? <WoodsmanEditor t={t} onArrow={a => edit(x => withArrow(x, a))} onUndo={() => edit(withoutLastArrow)}
-                onOverride={() => { setOverrideText(String(totalPoints(t))); setOverrideOpen(true) }} onRemoveOverride={() => edit(x => withOverride(x, null))}
+                onRemoveOverride={() => edit(x => withOverride(x, null))}
                 />
             : <TargetEditor t={t} onType={setType} onResult={toggle}
-                onOverride={() => { setOverrideText(String(totalPoints(t))); setOverrideOpen(true) }} onRemoveOverride={() => edit(x => withOverride(x, null))}
+                onRemoveOverride={() => edit(x => withOverride(x, null))}
                 onFun={p => edit(x => withOverride(x, p))} />}
         </div>
       </main>
@@ -288,12 +282,6 @@ export function Scoring({ id, target: startTarget }: { id: string; target?: numb
           <button class="danger" onClick={cancelEdits}>Discard</button><button class="filled" onClick={saveEdits}>Save</button></>}>
         You've changed some scores on this {what}. Save them, or put the scores back as they were?
       </Dialog>
-      <Dialog open={overrideOpen} title="Override score" onClose={() => setOverrideOpen(false)}
-        actions={<><button onClick={() => setOverrideOpen(false)}>Cancel</button>
-          <button disabled={overrideText === ''} onClick={() => { const v = Number(overrideText); setOverrideOpen(false); if (Number.isInteger(v) && v >= 0) edit(x => withOverride(x, v)) }}>Save</button></>}>
-        <p>For non-standard scoring. The scorecard will show this target as overridden.</p>
-        <label class="field">Score<input inputMode="numeric" value={overrideText} onInput={e => setOverrideText((e.target as HTMLInputElement).value.replace(/\D/g, '').slice(0, 3))} /></label>
-      </Dialog>
       <Dialog open={ask === 'finish'} title={inGroup ? 'Finish group round?' : 'Finish round?'} onClose={() => setAsk(null)}
         actions={<><button onClick={() => setAsk(null)}>Cancel</button><button onClick={finish}>Finish</button></>}>
         {inGroup
@@ -326,11 +314,12 @@ export function Scoring({ id, target: startTarget }: { id: string; target?: numb
 }
 
 
-function Overridden({ t, onEdit, onRemove }: { t: TargetScore; onEdit: () => void; onRemove: () => void }) {
+/** 3.2.40 (Pete): no new overrides (a fun shot is a typed score); ones from before can still be taken off. */
+function Overridden({ t, onRemove }: { t: TargetScore; onRemove: () => void }) {
   return (
     <div class="override-note">
       <span class="grow">Overridden to {t.overridePoints} (calculated {calculatedPoints(t)})</span>
-      <button onClick={onEdit}>Edit</button><button onClick={onRemove}>Remove</button>
+      <button onClick={onRemove}>Remove</button>
     </div>
   )
 }
@@ -359,9 +348,9 @@ function FunScorer({ t, onScore }: { t: TargetScore; onScore: (points: number | 
   )
 }
 
-function TargetEditor({ t, onType, onResult, onOverride, onRemoveOverride, onFun }: {
+function TargetEditor({ t, onType, onResult, onRemoveOverride, onFun }: {
   t: TargetScore; onType: (type: TargetType, fan?: number) => void; onResult: (i: number, r: AnimalResult) => void
-  onOverride: () => void; onRemoveOverride: () => void; onFun: (points: number | null) => void
+  onRemoveOverride: () => void; onFun: (points: number | null) => void
 }) {
   const multi = t.animals.length > 1
   return (
@@ -385,7 +374,7 @@ function TargetEditor({ t, onType, onResult, onOverride, onRemoveOverride, onFun
           <button disabled={t.animals.length >= MAX_FAN} onClick={() => onType('FAN', t.animals.length + 1)}>+</button>
         </div>
       )}
-      {t.type === 'FUN' ? null : t.overridePoints != null ? <Overridden t={t} onEdit={onOverride} onRemove={onRemoveOverride} />
+      {t.type === 'FUN' ? null : t.overridePoints != null ? <Overridden t={t} onRemove={onRemoveOverride} />
         : t.animals.map((a, i) => {
           const waiting = t.type === 'PREDATOR_PREY' && i === 1 && t.animals[0].state === 'PENDING'
           const body = <AnimalScorer result={a} available={arrowsAvailable(t.type, t.animals, i)} waiting={waiting} onResult={r => onResult(i, r)} />
@@ -425,8 +414,8 @@ function AnimalScorer({ result, available, waiting, onResult }: { result: Animal
 const ARROW_NAMES: Record<string, string> = { K: 'Kill', W: 'Wound', M: 'Miss' }
 
 /** Woodsman: one animal, each arrow in order until a kill or 3 arrows; the next arrow's tiles show what it scores. */
-function WoodsmanEditor({ t, onArrow, onUndo, onOverride, onRemoveOverride }: {
-  t: TargetScore; onArrow: (a: 'K' | 'W' | 'M') => void; onUndo: () => void; onOverride: () => void; onRemoveOverride: () => void
+function WoodsmanEditor({ t, onArrow, onUndo, onRemoveOverride }: {
+  t: TargetScore; onArrow: (a: 'K' | 'W' | 'M') => void; onUndo: () => void; onRemoveOverride: () => void
 }) {
   const done = woodsmanFinished(t.arrows)
   const nextNo = t.arrows.length + 1
@@ -436,7 +425,7 @@ function WoodsmanEditor({ t, onArrow, onUndo, onOverride, onRemoveOverride }: {
         {/* 2.7.06: no "Target N" or "Woodsman" here; the top bar already says both */}
         <div class="grow sub">Shoot until you kill it, up to 3 arrows</div>
       </div>
-      {t.overridePoints != null ? <Overridden t={t} onEdit={onOverride} onRemove={onRemoveOverride} /> : <>
+      {t.overridePoints != null ? <Overridden t={t} onRemove={onRemoveOverride} /> : <>
         <div class="arrows3">
           {[0, 1, 2].map(i => {
             const a = t.arrows[i]

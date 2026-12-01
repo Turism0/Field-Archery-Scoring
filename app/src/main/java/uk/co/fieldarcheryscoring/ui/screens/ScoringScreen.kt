@@ -134,7 +134,6 @@ fun ScoringScreen(
     val inGroup = group.size > 1
     val member = group.firstOrNull { it.roundId == currentId }
     var showCard by rememberSaveable { mutableStateOf(false) }
-    var showOverride by remember { mutableStateOf(false) }
     var confirmFinish by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var confirmTakeOver by remember { mutableStateOf(false) }
@@ -249,15 +248,6 @@ fun ScoringScreen(
                                 } else {
                                     DropdownMenuItem(text = { Text("Finish $what") }, onClick = { menuOpen = false; confirmFinish = true })
                                 }
-                                // 3.2.40 (Pete): this target's override and clear live here (no second menu by the target type).
-                                val shown = r?.takeIf { targetNo > 0 }?.target(targetNo)
-                                if (shown != null && !shown.isFun) {
-                                    DropdownMenuItem(
-                                        text = { Text(if (shown.isOverridden) "Edit target $targetNo override" else "Override target $targetNo score") },
-                                        onClick = { menuOpen = false; showOverride = true },
-                                    )
-                                    DropdownMenuItem(text = { Text("Clear target $targetNo") }, onClick = { menuOpen = false; vm.clearTarget() })
-                                }
                                 DropdownMenuItem(
                                     text = { Text(if (inGroup && member != null) "Round details – ${member.name}" else "Round details") },
                                     onClick = { menuOpen = false; onEditDetails(currentId) },
@@ -339,29 +329,18 @@ fun ScoringScreen(
                 target = target,
                 onArrow = { vm.addArrow(it) },
                 onUndo = { vm.undoArrow() },
-                onOverride = { showOverride = true },
                 onRemoveOverride = { vm.setOverride(null) },
-                onClear = { vm.clearTarget() },
             ) else TargetEditor(
                 target = target,
                 onType = { type, fan -> vm.setType(type, fan) },
                 onResult = { i, res -> vm.toggleResult(i, res) },
-                onOverride = { showOverride = true },
                 onRemoveOverride = { vm.setOverride(null) },
-                onClear = { vm.clearTarget() },
                 onFun = { vm.setOverride(it) },
             )
         }
         }
         }
 
-        if (showOverride) {
-            OverrideDialog(
-                initial = target.overridePoints ?: target.calculatedPoints,
-                onDismiss = { showOverride = false },
-                onSave = { vm.setOverride(it); showOverride = false },
-            )
-        }
     }
 
     if (showLocation && r != null) {
@@ -479,15 +458,14 @@ private fun WoodsmanEditor(
     target: TargetScore,
     onArrow: (WoodsmanArrow) -> Unit,
     onUndo: () -> Unit,
-    onOverride: () -> Unit,
+    /** Overrides from before 3.2.40 can still be taken off. */
     onRemoveOverride: () -> Unit,
-    onClear: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             // 2.7.06: no "Target N" or "Woodsman" here; the top bar already says both.
-            // 3.2.40 (Pete): override and clear are in the top bar's ⋮ menu.
+            // 3.2.40 (Pete): no override or clear – a fun shot is a typed score, and tapping a score again (or Undo) takes it off.
             Text("Shoot until you kill it, up to 3 arrows", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
         }
 
@@ -496,7 +474,6 @@ private fun WoodsmanEditor(
                 Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Overridden to ${target.overridePoints} (calculated ${target.calculatedPoints})", Modifier.weight(1f),
                         style = MaterialTheme.typography.bodyMedium)
-                    TextButton(onClick = onOverride) { Text("Edit") }
                     TextButton(onClick = onRemoveOverride) { Text("Remove") }
                 }
             }
@@ -620,9 +597,8 @@ private fun TargetEditor(
     target: TargetScore,
     onType: (TargetType, Int) -> Unit,
     onResult: (Int, AnimalResult) -> Unit,
-    onOverride: () -> Unit,
+    /** Overrides from before 3.2.40 can still be taken off. */
     onRemoveOverride: () -> Unit,
-    onClear: () -> Unit,
     /** A fun shot's typed score (3.1); null clears it. */
     onFun: (Int?) -> Unit,
 ) {
@@ -641,7 +617,6 @@ private fun TargetEditor(
                         Modifier.weight(1f),
                         style = MaterialTheme.typography.bodyMedium,
                     )
-                    TextButton(onClick = onOverride) { Text("Edit") }
                     TextButton(onClick = onRemoveOverride) { Text("Remove") }
                 }
             }
@@ -850,27 +825,6 @@ private fun MissTile(selected: Boolean, onClick: () -> Unit) {
             Text("Miss · 0", style = MaterialTheme.typography.titleSmall)
         }
     }
-}
-
-@Composable
-private fun OverrideDialog(initial: Int, onDismiss: () -> Unit, onSave: (Int) -> Unit) {
-    var text by remember { mutableStateOf(initial.toString()) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Filled.Edit, contentDescription = null) },
-        title = { Text("Override score") },
-        text = {
-            Column {
-                Text("For non-standard scoring. The scorecard will show this target as overridden.")
-                Spacer(Modifier.height(12.dp))
-                NumberField(label = "Score", value = text, onValue = { text = it })
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { text.toIntOrNull()?.let(onSave) }, enabled = text.toIntOrNull() != null) { Text("Save") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
 }
 
 /** In a group everyone is at the same location; the scorer's round has it (and the GPS position). */
