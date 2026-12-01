@@ -206,7 +206,7 @@ export function LocationMap({ pick, place, move = false }: { pick?: string; plac
     for (const l of list) {
       const m = L.circleMarker([l.latitude, l.longitude], { radius: 9, color: '#fff', weight: 2, fillColor: l.othersPrivate ? OTHERS_PRIVATE : l.myRounds > 0 ? shot : '#8a8a8a', fillOpacity: 1 }).addTo(map)
       const div = document.createElement('div')
-      const b = document.createElement('b'); b.textContent = l.name + (l.othersPrivate ? " (someone's private location)" : l.isPrivate ? ' (private)' : ''); div.append(b)
+      const b = document.createElement('b'); b.textContent = l.name + (l.othersPrivate ? ` (${l.createdBy ? `${l.createdBy}'s` : "someone's"} private location)` : l.isPrivate ? ' (private)' : ''); div.append(b)
       const p = document.createElement('div')
       p.textContent = (l.myRounds > 0 ? `You: ${l.myRounds} round${l.myRounds === 1 ? '' : 's'}` : 'Not shot here yet') + (l.isPrivate ? '' : ` · everyone: ${l.rounds}`)
       div.append(p)
@@ -337,7 +337,7 @@ export function LocationPageScreen({ id }: { id: string }) {
         const types = [...new Set(shown.map(b => b.roundType))]
         return <div class="split"><div>
           {p.location.canChangePrivacy ? <PrivacyCard page={p} id={id} onChanged={retry} />
-            : p.location.isPrivate && <span class="chip" style="align-self:flex-start">🔒 {p.location.othersPrivate ? "Someone else's private location: other archers can't see it" : "Private: other archers can't see it"}</span>}
+            : p.location.isPrivate && <span class="chip" style="align-self:flex-start">🔒 {p.location.othersPrivate ? `${p.location.createdBy ? `${p.location.createdBy}'s` : "Someone else's"} private location: other archers can't see it` : "Private: other archers can't see it"}</span>}
           {!loc.hasPin(p.location) && <Card title="No map pin" sub="This shoot is known by its name only, so it isn't on the map.">
             {p.location.canPlace && <button class="tonal" style="align-self:flex-start" onClick={() => go(`/map?place=${p.location.id}`)}>📍 Put it on the map</button>}
           </Card>}

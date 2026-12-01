@@ -10,7 +10,8 @@ namespace FieldArcheryApi.Locations;
 /// Shoot location map and location page (API 1.7.03). All calls need "Authorization: Bearer &lt;token&gt;".
 ///   GET /api/locations/map         → { locations: [{ locationId, name, latitude, longitude, isPrivate, myRounds, rounds }] }
 ///                                    public live locations, plus your own private ones (not name-only ones, API 3.0);
-///                                    3.2.31: the Owner also gets everyone's private ones, marked othersPrivate: true;
+///                                    3.2.31: the Owner also gets everyone's private ones, marked othersPrivate: true
+///                                    (3.2.37: with createdBy, the username of the archer who named it);
 ///                                    3.2.33: checkSimilar: true on your private ones with a similar public one to look at;
 ///                                    myRounds = your finished rounds there, rounds = everyone's (public only)
 ///   (2.0.05: friends and bowStyles get average36 / average40 = average per animal × 36 / 40;
@@ -29,9 +30,9 @@ namespace FieldArcheryApi.Locations;
 /// </summary>
 public static class LocationPageEndpoints
 {
-    private sealed record MapRow(Guid LocationId, string Name, decimal Latitude, decimal Longitude, bool IsPrivate, int MyRounds, int Rounds, bool OthersPrivate);
+    private sealed record MapRow(Guid LocationId, string Name, decimal Latitude, decimal Longitude, bool IsPrivate, int MyRounds, int Rounds, bool OthersPrivate, string? CreatedBy);
 
-    private sealed record Loc(Guid LocationId, string Name, decimal? Latitude, decimal? Longitude, bool IsPrivate, Guid? CreatedById);
+    private sealed record Loc(Guid LocationId, string Name, decimal? Latitude, decimal? Longitude, bool IsPrivate, Guid? CreatedById, string? CreatedBy);
 
     public sealed record RoundRow(Guid RoundId, Guid ArcherId, DateTime ShootDate, short TargetCount, string ArcherClass,
         string AgeGroup, string BowStyle, int TotalPoints, string RoundType, int AnimalCount = 0, int PredatorPrey = 0, int Fans = 0,
@@ -70,8 +71,10 @@ public static class LocationPageEndpoints
             SELECT l.LocationId, l.Name, l.Latitude, l.Longitude, l.IsPrivate,
                    (SELECT COUNT(*) FROM done d WHERE d.LocationId = l.LocationId AND d.ArcherId = @me) AS MyRounds,
                    (SELECT COUNT(*) FROM done d WHERE d.LocationId = l.LocationId) AS Rounds,
-                   CAST(CASE WHEN l.IsPrivate = 1 AND (l.CreatedById IS NULL OR l.CreatedById <> @me) THEN 1 ELSE 0 END AS bit) AS OthersPrivate
+                   CAST(CASE WHEN l.IsPrivate = 1 AND (l.CreatedById IS NULL OR l.CreatedById <> @me) THEN 1 ELSE 0 END AS bit) AS OthersPrivate,
+                   a.Username AS CreatedBy
             FROM dbo.ShootLocation l
+            LEFT JOIN dbo.Archer a ON a.ArcherId = l.CreatedById
             WHERE l.MergedIntoId IS NULL
               AND l.Latitude IS NOT NULL   -- name-only locations (3.0) aren't on the map
               AND (l.IsPrivate = 0 OR l.CreatedById = @me OR @isOwner = 1)   -- 3.2.31: the Owner sees every private one
@@ -87,6 +90,8 @@ public static class LocationPageEndpoints
                 // 3.2.31 (Pete): someone else's private location (only ever sent to the Owner): shown on the map in its own
                 // colour, never used for matching rounds or kept in the apps' copy of locations.
                 r.OthersPrivate,
+                // 3.2.37 (Pete): whose private location it is (only ever sent to the Owner, with othersPrivate).
+                createdBy = r.OthersPrivate ? r.CreatedBy : null,
                 // 3.2.33 (Pete): your private location has a similar public one you haven't answered.
                 checkSimilar = check.Contains(r.LocationId),
             }),
@@ -101,7 +106,7 @@ public static class LocationPageEndpoints
         // A merged id goes to the location kept.
         if (await LocationEndpoints.CurrentAsync(conn, locationId, null, ct) is not { } current) return NotFound();
         var loc = await conn.QuerySingleAsync<Loc>(new CommandDefinition(
-            "SELECT LocationId, Name, Latitude, Longitude, IsPrivate, CreatedById FROM dbo.ShootLocation WHERE LocationId = @id;",
+            "SELECT l.LocationId, l.Name, l.Latitude, l.Longitude, l.IsPrivate, l.CreatedById, a.Username AS CreatedBy FROM dbo.ShootLocation l LEFT JOIN dbo.Archer a ON a.ArcherId = l.CreatedById WHERE l.LocationId = @id;",
             new { id = current.LocationId }, cancellationToken: ct));
         var mine = loc.CreatedById == me;
         // 3.2.31: the Owner can open anyone's private location (to look after location data); nobody else can.
@@ -244,6 +249,8 @@ public static class LocationPageEndpoints
                 // 3.2.31: someone else's private location is view-only for the Owner on its page.
                 canDelete = mine || (user.IsOwner() && !loc.IsPrivate),
                 othersPrivate = loc.IsPrivate && !mine,
+                // 3.2.37 (Pete): whose it is, for the Owner looking at someone else's private location.
+                createdBy = loc.IsPrivate && !mine ? loc.CreatedBy : null,
                 roundsHere,
                 otherArchers,
                 otherRounds,

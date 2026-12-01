@@ -244,7 +244,7 @@ fun LocationPageScreen(
                             item(key = "private") {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                     PrivateBadge()
-                                    Text(if (data.location.othersPrivate) "Someone else's private location: other archers can't see it." else "Other archers can't see this location.", style = MaterialTheme.typography.bodySmall,
+                                    Text(if (data.location.othersPrivate) "${data.location.createdBy?.let { "$it's" } ?: "Someone else's"} private location: other archers can't see it." else "Other archers can't see this location.", style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }

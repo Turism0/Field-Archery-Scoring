@@ -519,7 +519,7 @@ private fun LocationMap(
                         else -> otherColour
                     })
                     title = loc.name + when {
-                        loc.othersPrivate -> " (someone's private location)"
+                        loc.othersPrivate -> " (${loc.createdBy?.let { "$it's" } ?: "someone's"} private location)"
                         loc.isPrivate -> " (private)"
                         else -> ""
                     }

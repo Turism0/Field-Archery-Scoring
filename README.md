@@ -4,6 +4,11 @@ Android app for scoring field archery rounds (Big Game and Woodsman). Works full
 
 **Stack:** Kotlin, Jetpack Compose (Material 3), Room (SQLite), Navigation Compose, WorkManager, osmdroid (OpenStreetMap). minSdk 26, targetSdk 36, compileSdk 36. AGP 9.5.2 (built-in Kotlin 2.4), Gradle 9.6, KSP 2.3, Room 2.8.
 
+## Version 3.2.37
+
+- **3.2.37 (app, web app and API; no SQL): whose private location it is (Pete).**
+  - The Owner's map and location page now name the archer who made someone else's private location ("Raith's private location" instead of "someone's"). API: `GET /api/locations/map` and the page add `createdBy` (username) with `othersPrivate`; nobody else gets it.
+
 ## Version 3.2.36
 
 - **3.2.36 (app and web app; API version only; no SQL): NFAS named (Pete changed the no-NFAS rule).**

@@ -122,6 +122,8 @@ export interface MapLocation {
   othersPrivate?: boolean
   /** 3.2.33 (Pete): your private location has a similar public one you haven't merged into or said is a different place. */
   checkSimilar?: boolean
+  /** 3.2.37 (Pete): with othersPrivate, the username of the archer who named it (the Owner looking). */
+  createdBy?: string | null
 }
 /** A location on the map (it has a pin). */
 export type PinnedLocation = MapLocation & { latitude: number; longitude: number }
@@ -314,7 +316,7 @@ export async function nameAt(roundId: string, name: string, lat: number, lon: nu
 // ---- map and location pages (straight from the server) ----
 
 const toMap = (l: any): MapLocation => ({ id: l.locationId, name: l.name, latitude: l.latitude ?? null, longitude: l.longitude ?? null,
-  isPrivate: !!l.isPrivate, myRounds: l.myRounds ?? 0, rounds: l.rounds ?? 0, othersPrivate: !!l.othersPrivate, checkSimilar: !!l.checkSimilar })
+  isPrivate: !!l.isPrivate, myRounds: l.myRounds ?? 0, rounds: l.rounds ?? 0, othersPrivate: !!l.othersPrivate, checkSimilar: !!l.checkSimilar, createdBy: l.createdBy ?? null })
 
 /** The locations on the map (with a pin). */
 export async function mapLocations(): Promise<PinnedLocation[]> {

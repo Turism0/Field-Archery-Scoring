@@ -49,6 +49,8 @@ data class MapLocation(
      * view-only; never offered for a round or kept in the phone's copy of locations.
      */
     val othersPrivate: Boolean = false,
+    /** 3.2.37 (Pete): with [othersPrivate], the username of the archer who named it (the Owner looking). */
+    val createdBy: String? = null,
 ) {
     val hasPin: Boolean get() = latitude != null && longitude != null
 
@@ -233,6 +235,7 @@ class LocationPageRepository(
                 roundsHere = location.optInt("roundsHere"),
                 canChangePrivacy = location.optBoolean("canChangePrivacy"),
                 othersPrivate = location.optBoolean("othersPrivate"),   // 3.2.31: the Owner looking
+                createdBy = location.optString("createdBy").takeIf { it.isNotBlank() && it != "null" },   // 3.2.37
                 canMergeIntoPublic = location.optBoolean("canMergeIntoPublic"),
                 similarPublic = location.optJSONArray("similarPublic")?.objects().orEmpty().map { PendingPlaceJson.matchFrom(it) },
                 otherArchers = location.optInt("otherArchers"),
@@ -298,6 +301,7 @@ private fun JSONObject.toMapLocation() = MapLocation(
     myRounds = optInt("myRounds"),
     rounds = optInt("rounds"),
     othersPrivate = optBoolean("othersPrivate"),
+    createdBy = optString("createdBy").takeIf { it.isNotBlank() && it != "null" },   // 3.2.37
     checkSimilar = optBoolean("checkSimilar"),   // 3.2.33
 )
 
