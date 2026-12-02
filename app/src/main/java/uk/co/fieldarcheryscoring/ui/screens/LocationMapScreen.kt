@@ -529,6 +529,8 @@ private fun LocationMap(
                     snippet = buildString {
                         append(if (loc.myRounds > 0) "You: ${loc.myRounds} round${if (loc.myRounds == 1) "" else "s"}" else "Not shot here yet")
                         if (!loc.isPrivate) append(" · everyone: ${loc.rounds}")
+                        // 3.2.41 (Pete): Admins and the Owner see who named a public location (the server only sends it to them).
+                        if (!loc.isPrivate) loc.createdBy?.let { append(" · named by $it") }
                     }
                     subDescription = if (pickMode) "Tap here to use this location" else "Tap here for scorecards and stats"
                     setOnMarkerClickListener { m, _ ->

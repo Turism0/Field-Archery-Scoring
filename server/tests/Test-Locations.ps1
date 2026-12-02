@@ -140,6 +140,16 @@ try {
     $l1Row = @($r.Body.locations | Where-Object locationId -eq $L1)[0]
     Expect 'admin list shows the location, who named it and its rounds' ($r.Status -eq 200 -and $l1Row.createdBy -eq $name -and $l1Row.rounds -eq 1) "($($r.Status), $($l1Row.createdBy), $($l1Row.rounds))"
 
+    # 3.2.41 (Pete): on the map and a location's page, Admins (and the Owner) see who named a public location; archers don't.
+    $r = Call GET '/api/locations/map' -Token $A
+    $mine = @($r.Body.locations) | Where-Object { $_.locationId -eq $L1 }
+    $r2 = Call GET '/api/locations/map' -Token $admin
+    $theirs = @($r2.Body.locations) | Where-Object { $_.locationId -eq $L1 }
+    Expect 'map: only Admins see who named a public location' ($r.Status -eq 200 -and $mine -and -not $mine.createdBy -and $theirs.createdBy -eq $name) "($($mine.createdBy), $($theirs.createdBy))"
+    $p1 = Call GET "/api/locations/$L1/page" -Token $A
+    $p2 = Call GET "/api/locations/$L1/page" -Token $admin
+    Expect 'page: only Admins see who named a public location' ($p1.Status -eq 200 -and -not $p1.Body.location.createdBy -and $p2.Body.location.createdBy -eq $name) "($($p1.Status) $($p1.Body.location.createdBy), $($p2.Body.location.createdBy))"
+
     $r = Call PUT "/api/admin/locations/$L1" @{ name = "zz_test Renamed $tag" } -Token $admin
     Expect 'admin renames a location' ($r.Status -eq 200 -and $r.Body.name -eq "zz_test Renamed $tag") "($($r.Status) $($r.Body.message))"
     $r = Call GET "/api/rounds/$R1" -Token $A

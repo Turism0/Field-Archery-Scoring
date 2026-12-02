@@ -208,7 +208,9 @@ export function LocationMap({ pick, place, move = false }: { pick?: string; plac
       const div = document.createElement('div')
       const b = document.createElement('b'); b.textContent = l.name + (l.othersPrivate ? ` (${l.createdBy ? `${l.createdBy}'s` : "someone's"} private location)` : l.isPrivate ? ' (private)' : ''); div.append(b)
       const p = document.createElement('div')
-      p.textContent = (l.myRounds > 0 ? `You: ${l.myRounds} round${l.myRounds === 1 ? '' : 's'}` : 'Not shot here yet') + (l.isPrivate ? '' : ` · everyone: ${l.rounds}`)
+      p.textContent = (l.myRounds > 0 ? `You: ${l.myRounds} round${l.myRounds === 1 ? '' : 's'}` : 'Not shot here yet') + (l.isPrivate ? '' : ` · everyone: ${l.rounds}`) +
+        // 3.2.41 (Pete): Admins and the Owner see who named a public location (the server only sends it to them).
+        (!l.isPrivate && l.createdBy ? ` · named by ${l.createdBy}` : '')
       div.append(p)
       const btn = document.createElement('button'); btn.className = 'tonal'; btn.style.marginTop = '6px'
       btn.textContent = pick ? 'Use this location' : 'Scorecards and stats'
@@ -338,7 +340,8 @@ export function LocationPageScreen({ id }: { id: string }) {
         const types = [...new Set(shown.map(b => b.roundType))]
         return <div class="split"><div>
           {p.location.canChangePrivacy ? <PrivacyCard page={p} id={id} onChanged={retry} />
-            : p.location.isPrivate && <span class="chip" style="align-self:flex-start">🔒 {p.location.othersPrivate ? `${p.location.createdBy ? `${p.location.createdBy}'s` : "Someone else's"} private location: other archers can't see it` : "Private: other archers can't see it"}</span>}
+            : p.location.isPrivate ? <span class="chip" style="align-self:flex-start">🔒 {p.location.othersPrivate ? `${p.location.createdBy ? `${p.location.createdBy}'s` : "Someone else's"} private location: other archers can't see it` : "Private: other archers can't see it"}</span>
+            : p.location.createdBy && <span class="sub">Named by {p.location.createdBy}</span>}
           {!loc.hasPin(p.location) && <Card title="No map pin" sub="This shoot is known by its name only, so it isn't on the map.">
             {p.location.canPlace && <button class="tonal" style="align-self:flex-start" onClick={() => go(`/map?place=${p.location.id}`)}>📍 Put it on the map</button>}
           </Card>}

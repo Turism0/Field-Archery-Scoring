@@ -4,6 +4,11 @@ Android app for scoring field archery rounds (Big Game and Woodsman). Works full
 
 **Stack:** Kotlin, Jetpack Compose (Material 3), Room (SQLite), Navigation Compose, WorkManager, osmdroid (OpenStreetMap). minSdk 26, targetSdk 36, compileSdk 36. AGP 9.5.2 (built-in Kotlin 2.4), Gradle 9.6, KSP 2.3, Room 2.8.
 
+## Version 3.2.41
+
+- **3.2.41 (API, app and web app; no SQL): Admins and the Owner see who named each public location (Pete).**
+  - Map pop-up: "… · named by <username>"; location page: "Named by <username>". Only sent by the server to Admins and the Owner (archers still see no names). Test-Locations checks it.
+
 ## Version 3.2.40
 
 - **3.2.40 (app and web app; API version only; no SQL): look and feel tidy-up from the UX review (Pete).**

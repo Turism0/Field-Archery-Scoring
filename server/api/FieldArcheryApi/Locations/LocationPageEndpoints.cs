@@ -81,6 +81,7 @@ public static class LocationPageEndpoints
             ORDER BY l.Name;
             """, new { me = user.ArcherId(), isOwner = user.IsOwner() }, cancellationToken: ct));
         var check = await LocationEndpoints.SimilarPublicIdsAsync(conn, user.ArcherId(), ct);   // 3.2.33
+        var isAdmin = user.IsAdmin();
         return Results.Ok(new
         {
             locations = rows.Select(r => new
@@ -91,7 +92,8 @@ public static class LocationPageEndpoints
                 // colour, never used for matching rounds or kept in the apps' copy of locations.
                 r.OthersPrivate,
                 // 3.2.37 (Pete): whose private location it is (only ever sent to the Owner, with othersPrivate).
-                createdBy = r.OthersPrivate ? r.CreatedBy : null,
+                // 3.2.41 (Pete): Admins and the Owner also see who named each public location.
+                createdBy = r.OthersPrivate || (isAdmin && !r.IsPrivate) ? r.CreatedBy : null,
                 // 3.2.33 (Pete): your private location has a similar public one you haven't answered.
                 checkSimilar = check.Contains(r.LocationId),
             }),
@@ -250,7 +252,8 @@ public static class LocationPageEndpoints
                 canDelete = mine || user.IsOwner(),   // 3.2.38 (Pete): the Owner can delete anyone's private location too
                 othersPrivate = loc.IsPrivate && !mine,
                 // 3.2.37 (Pete): whose it is, for the Owner looking at someone else's private location.
-                createdBy = loc.IsPrivate && !mine ? loc.CreatedBy : null,
+                // 3.2.41 (Pete): and who named a public location, for Admins and the Owner.
+                createdBy = (loc.IsPrivate && !mine) || (!loc.IsPrivate && user.IsAdmin()) ? loc.CreatedBy : null,
                 roundsHere,
                 otherArchers,
                 otherRounds,

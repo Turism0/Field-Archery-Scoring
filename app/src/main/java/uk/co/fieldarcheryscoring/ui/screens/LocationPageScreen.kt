@@ -248,6 +248,12 @@ fun LocationPageScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
+                        } else if (data.location.createdBy != null) {
+                            // 3.2.41 (Pete): Admins and the Owner see who named a public location (the server only sends it to them).
+                            item(key = "namedBy") {
+                                Text("Named by ${data.location.createdBy}", style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
 
                         if (!data.location.hasPin) {
