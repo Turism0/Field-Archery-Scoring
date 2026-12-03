@@ -162,6 +162,54 @@ class LocationRepository(
         }
     }
 
+    // ---- 3.2.43 (Pete): the location is chosen on the new round screen ----
+
+    /** Where the phone is now (null: no permission or no fix within 30 s). */
+    suspend fun fixNow(): Location? = if (hasPermission()) currentFix() else null
+
+    /** Locations within [radiusMetres] of a point, nearest first; second: from the phone's copy (no signal). */
+    suspend fun nearbyAt(lat: Double, lon: Double, radiusMetres: Int = NOT_HERE_RADIUS): Pair<List<NearbyLocation>, Boolean> = try {
+        val json = call { token -> api.nearbyLocations(token, lat, lon, radiusMetres) }
+        val list = json.getJSONArray("locations")
+        (0 until list.length()).map { i ->
+            val l = list.getJSONObject(i)
+            NearbyLocation(l.getString("locationId"), l.getString("name"), l.getInt("distanceMetres"))
+        } to false
+    } catch (e: ApiException) {
+        val known = cache?.places?.value.orEmpty()
+        if (!e.isNetwork || known.isEmpty()) throw e
+        LocationMatch.nearby(known, lat, lon, radiusMetres) to true
+    }
+
+    /** Every location the phone knows (public, your private ones, name-only and championships), by name. */
+    fun knownPlaces(): List<KnownPlace> = cache?.places?.value.orEmpty().sortedBy { it.name.lowercase() }
+
+    /**
+     * A new location named on the new round screen, made now: [check] first asks about similar ones (throws
+     * [SimilarExists], or [NameTaken]). With no signal it throws the network [ApiException]; the screen then keeps the
+     * name and [applySetup] makes it when there's signal.
+     */
+    suspend fun createPlace(name: String, isPrivate: Boolean, lat: Double?, lon: Double?, check: Boolean, skip: Set<String>): KnownPlace =
+        send(PendingPlace(name.trim(), isPrivate, lat == null, lat, lon, skip), check)
+
+    /**
+     * Gives a new round the location chosen on the new round screen (a group: every card): [locationId] / [name], or a
+     * new name made later ([pending], no signal), or none. [fixLat] / [fixLon]: where the phone was, kept for "Not here?".
+     */
+    suspend fun applySetup(roundId: String, locationId: String?, name: String?, pending: PendingPlace?, fixLat: Double?, fixLon: Double?) {
+        if (fixLat != null && fixLon != null) dao.setFixOnly(roundId, fixLat, fixLon)
+        when {
+            locationId != null && name != null -> { dao.setLocation(roundId, locationId, name, now()); onChanged() }
+            pending != null -> try {
+                create(roundId, pending, check = false)
+            } catch (e: NameTaken) {
+                dao.setLocation(roundId, e.existing.id, e.existing.name, now()); onChanged()
+            } catch (e: ApiException) {
+                // Refused (e.g. signed out): the round starts with no location; it can be set in Round details.
+            }
+        }
+    }
+
     /** "Not here?": locations within [radiusMetres] of the round's position, nearest first. */
     suspend fun nearby(roundId: String, radiusMetres: Int = NOT_HERE_RADIUS): List<NearbyLocation> = nearbyOrCached(roundId, radiusMetres).first
 

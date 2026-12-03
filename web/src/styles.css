@@ -134,9 +134,9 @@ table.equiv td.mine { background: var(--primary-c); color: var(--on-primary-c); 
 .map { height: 60vh; min-height: 320px; border-radius: var(--radius); overflow: hidden; z-index: 0; }
 .tile-edit { display: flex; align-items: center; gap: 4px; }
 .col { display: flex; flex-direction: column; gap: 10px; }
-button.locchip { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; border-radius: 12px; padding: 8px 14px; background: var(--surface-low); color: var(--muted); font-size: calc(15 * var(--k)); }
+button.locchip, div.locchip { box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; border-radius: 12px; padding: 8px 14px; background: var(--surface-low); color: var(--muted); font-size: calc(15 * var(--k)); }
 button.locchip b { color: var(--primary); font-weight: 500; }
-button.locchip.hi { background: var(--primary-c); color: var(--on-primary-c); }
+button.locchip.hi, div.locchip.hi { background: var(--primary-c); color: var(--on-primary-c); }
 button.locchip.hi b { color: inherit; }
 .legend { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px var(--outline-v); }
 .leaflet-container { font: inherit; }
@@ -294,7 +294,7 @@ header.bar .titles .sub { font-size: calc(13 * var(--k)); white-space: nowrap; o
   .scoring .runstats > .stats:first-child b.lg { font-size: calc(17 * var(--k)); display: inline; }
   .scoring .runstats .long { display: none; }
   .scoring header.bar { padding-top: calc(env(safe-area-inset-top) + 4px); padding-bottom: 4px; }
-  .scoring button.locchip { padding: 4px 14px; }
+  .scoring .locchip { padding: 4px 14px; }
 }
 @media (orientation: landscape) and (max-height: 500px) {
   /* Sideways phone: stats and the target side by side. */

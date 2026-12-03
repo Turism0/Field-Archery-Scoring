@@ -87,10 +87,14 @@ fun FieldArcheryNavHost() {
             composable(
                 "editRound/{roundId}",
                 arguments = listOf(navArgument("roundId") { type = NavType.StringType }),
-            ) {
+            ) { entry ->
+                val roundId = entry.arguments?.getString("roundId").orEmpty()
                 EditRoundScreen(
                     vm = appViewModel { c, saved -> EditRoundViewModel(c.roundRepository, saved, c.equipmentRepository) },
                     onBack = { nav.popBackStack() },
+                    // 3.2.43 (Pete): the location is changed here.
+                    locationVm = appViewModel { c, saved -> RoundLocationViewModel(c.locationRepository, c.accountRepository, saved, c.locationPageRepository) },
+                    onPickLocation = { nav.navigate("pickLocation/$roundId") },
                 )
             }
             // Choose a round's location on the map (from the location sheet).

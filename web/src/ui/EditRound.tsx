@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
-import { Bar, Card, Dialog, Field, NotesField, Select, Seg, back } from './common'
+import { Bar, Card, Dialog, Field, NotesField, Select, Seg, back, useData } from './common'
+import { getAccount } from '../data/account'
+import { LocationChip, LocationSheet } from './Locations'
 import { getRound } from '../data/db'
 import { setEquipment, setNotes, updateDetails } from '../data/rounds'
 import { EquipmentPickers, equipmentChoice, useKit } from './Equipment'
@@ -24,11 +26,16 @@ export function EditRound({ id }: { id: string }) {
   const [bowId, setBowId] = useState<string | null>(null)     // 3.2.24: NONE = none
   const [arrowId, setArrowId] = useState<string | null>(null)
   const kit = useKit()
+  // 3.2.43 (Pete): the location is changed here (read-only while scoring and on the scorecard).
+  const account = useData(getAccount)
+  const [locOpen, setLocOpen] = useState(false)
+  const [live, setLive] = useState<Round | null>(null)
+  const refreshLive = () => getRound(id).then(x => setLive(x ?? null))
   useEffect(() => {
     getRound(id).then(x => {
       if (!x) return
       setR(x); setDate(x.shootDate); setCount(String(x.targetCount)); setCls(x.archerClass); setAge(x.ageGroup); setBow(x.bowStyle); setStart(x.startTarget ? String(x.startTarget) : ''); setNotesText(x.notes ?? '')
-      setBowId(x.bowId ?? NONE); setArrowId(x.arrowId ?? NONE)
+      setBowId(x.bowId ?? NONE); setArrowId(x.arrowId ?? NONE); setLive(x)
     })
   }, [id])
   if (!r) return <Bar title="Round details" />
@@ -71,6 +78,10 @@ export function EditRound({ id }: { id: string }) {
           </Field>
           {canNote && <NotesField value={notes} onChange={setNotesText} max={MAX_NOTES} help={r.groupId ? 'On your card only. Only you can see these.' : undefined} />}
         </Card>
+        {canNote && live && <Card title="Location" sub={(r.groupId ? 'For everyone in the group. ' : '') + 'Changes are saved straight away.'}>
+          <LocationChip round={live} signedIn={!!account} onClick={() => setLocOpen(true)} />
+          {!account && <div class="sub">Sign in to set the location.</div>}
+        </Card>}
         <Card title="Archer" sub={name && name !== 'You' ? `Only changes ${name}'s round.` : 'Only changes this round, not your profile.'}>
           <Seg<ArcherClass> options={['GENTS', 'LADIES']} value={cls} label={c => CLASS_NAMES[c]} onChange={setCls} />
           <Select<AgeGroup> label="Age group" value={age} options={['ADULT', 'JUNIOR', 'CUB']} optionLabel={a => AGE_NAMES[a]} onChange={a => a && setAge(a)} />
@@ -79,6 +90,7 @@ export function EditRound({ id }: { id: string }) {
         </Card>
         <div class="sub">Scores aren't changed. A finished round uploads again with the new details.</div>
       </main>
+      {live && <LocationSheet roundId={live.id} open={locOpen} onClose={() => { setLocOpen(false); refreshLive() }} />}
       <Dialog open={confirm} title="Remove scored targets?" onClose={() => setConfirm(false)}
         actions={<><button onClick={() => setConfirm(false)}>Cancel</button><button class="danger" onClick={() => { setConfirm(false); save() }}>Remove and save</button></>}>
         Going down to {n} targets removes the scores for target{removed.length === 1 ? '' : 's'} {removed.join(', ')}. This can't be undone.

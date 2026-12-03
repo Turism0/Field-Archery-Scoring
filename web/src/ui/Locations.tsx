@@ -12,18 +12,27 @@ import { multiplier, type HandicapModel } from '../domain/handicap'
 import { deleteLocationWarning, makePrivateWarning } from '../domain/locationPrivacy'
 import { whyMatch, type PlaceMatch } from '../domain/locationMatch'
 
-/** One line showing where the round is; tap for the location sheet. 3.2.42: "NFAS Nationals 2025 · held at X" at a championship. */
-export function LocationChip({ round, signedIn, onClick }: { round: Round; signedIn: boolean; onClick: () => void }) {
+/**
+ * One line showing where the round is. 3.2.42: "NFAS Nationals 2025 · held at X" at a championship.
+ * 3.2.43 (Pete): with no onClick (scoring and the scorecard) it's read-only: the location is changed in Round details.
+ */
+export function LocationChip({ round, signedIn, onClick }: { round: Round; signedIn: boolean; onClick?: () => void }) {
   const st = locationStatus(round)
   const champs = useData(loc.getChampionships)
   const champ = loc.champLine(champs, round.locationId, round.locationName, round.shootDate)
+  const ro = !onClick
   const [text, action] = st === 'SET' ? [champ ?? round.locationName ?? 'Location set', champ ? 'Change' : 'Not here?']
     : st === 'NEEDS_NAME' ? ['New location', 'Name it']
     // 3.2.25: named with no signal.
     : st === 'QUEUED' ? [`${round.pendingLocation!.name} (added when there's signal)`, 'Change']
     : st === 'CHECK' ? [`${round.pendingLocation!.name}: already known?`, 'Check']
     : st === 'LOOKING' ? [signedIn ? 'Finding location… (needs signal)' : 'Position saved – sign in to find the location', null]
-    : ['No location', signedIn ? 'Add' : null]
+    : [ro ? 'No location (set it in Round details)' : 'No location', signedIn ? 'Add' : null]
+  if (ro) return (
+    <div class={`locchip ro ${st === 'NEEDS_NAME' || st === 'CHECK' ? 'hi' : ''}`}>
+      <span>📍</span><span class="grow">{st === 'NEEDS_NAME' ? 'New location: name it in Round details' : st === 'CHECK' ? `${text} (check in Round details)` : text}</span>
+    </div>
+  )
   return (
     <button class={`locchip ${st === 'NEEDS_NAME' || st === 'CHECK' ? 'hi' : ''}`} disabled={!signedIn} onClick={onClick}>
       <span>📍</span><span class="grow">{text}</span>{action && <b>{action}</b>}

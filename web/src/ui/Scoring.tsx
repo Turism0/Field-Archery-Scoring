@@ -4,10 +4,10 @@ import { Bar, Dialog, Menu, NameArcherDialog, back, errorText, go, replace, toas
 import { getArcherNames, setArcherName } from '../data/archerNames'
 import { getRound } from '../data/db'
 import { getAccount } from '../data/account'
-import { LocationChip, LocationSheet } from './Locations'
+import { LocationChip } from './Locations'
 import { changedSince, deleteRound, groupOf, restore, saveTarget, setStatus, setTypeForGroup, snapshot, syncNow } from '../data/rounds'
 import * as live from '../data/live'
-import { canGoTo, firstUnscored, locationStatus, roundRemaining, roundStats, roundTotal, target, targetsComplete, type Round } from '../domain/round'
+import { canGoTo, firstUnscored, roundRemaining, roundStats, roundTotal, target, targetsComplete, type Round } from '../domain/round'
 import {
   FUN_MAX, HIT_NAMES, MAX_FAN, MIN_FAN, TARGET_TYPE_NAMES, WOODSMAN_MAX, animalLabel, animalPoints, arrowsAvailable, bigGamePoints, calculatedPoints,
   isComplete, ordinal, sameResult, withAnimalResult, withArrow, withOverride, withType, withoutLastArrow,
@@ -34,8 +34,6 @@ export function Scoring({ id, target: startTarget }: { id: string; target?: numb
   const [naming, setNaming] = useState<Round | null>(null)
   const [ask, setAsk] = useState<'finish' | 'delete' | 'takeover' | 'card' | null>(null)
   const account = useData(getAccount)
-  const [locOpen, setLocOpen] = useState(false)
-  const [askedName, setAskedName] = useState(false)
 
   // ---- editing a finished round (3.2.07, Pete): Save keeps the changes, Cancel puts the scores back ----
   // The scores as they were when the screen opened (null: the round wasn't finished, so this isn't editing).
@@ -89,12 +87,6 @@ export function Scoring({ id, target: startTarget }: { id: string; target?: numb
 
 
   const own = group.find(m => m.groupRole == null || m.groupRole === 'SCORER') ?? round
-  // Nothing known nearby: ask for the location's name once (the location line works any time).
-  useEffect(() => {
-    // 3.2.25: and once if a name given with no signal might be a location already known.
-    if (own && (locationStatus(own) === 'NEEDS_NAME' || locationStatus(own) === 'CHECK') && !askedName && account) { setAskedName(true); setLocOpen(true) }
-  }, [own?.locationState, !!account])
-
   const isLive = !!info
   // 3.2.23 (Pete): names you give other archers (this browser only) show in the group and its messages.
   const s = state ? { ...state, localNames: names } : state
@@ -212,7 +204,7 @@ export function Scoring({ id, target: startTarget }: { id: string; target?: numb
         ]} />
       </Bar>
       <div class="progress"><div style={`width:${(targetsComplete(round) / round.targetCount) * 100}%`} /></div>
-      {own && <LocationChip round={own} signedIn={!!account} onClick={() => setLocOpen(true)} />}
+      {own && <LocationChip round={own} signedIn={!!account} />}
       {inGroup && (
         <div class="strip" style="padding:8px 16px 0">
           {group.map(m => (
@@ -250,7 +242,6 @@ export function Scoring({ id, target: startTarget }: { id: string; target?: numb
                 onFun={p => edit(x => withOverride(x, p))} />}
         </div>
       </main>
-      {own && <LocationSheet roundId={own.id} open={locOpen} onClose={() => setLocOpen(false)} />}
 
       <div class="nav">
         <button class="outlined" disabled={!prevOk} onClick={() => step(-1)}>‹ Prev</button>

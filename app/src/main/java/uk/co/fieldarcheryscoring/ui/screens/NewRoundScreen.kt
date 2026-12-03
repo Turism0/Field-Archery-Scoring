@@ -84,16 +84,42 @@ fun NewRoundScreen(
     // their own phone.
     var onThisPhone by rememberSaveable { mutableStateOf(false) }
     var memberDialog by remember { mutableStateOf<Pair<GroupRole, GroupMemberDraft?>?>(null) }
-    // Ask for location when starting (Android only shows the prompt until it's been refused twice).
-    // Either answer starts the round; without permission the round simply has no location.
     fun go() { if (form?.live == true) vm.startLive(onLive) else vm.start(onStarted) }
-    val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { go() }
+    fun startRound() = go()
+
+    // 3.2.43 (Pete): the location is chosen here. Ask for location access when the screen opens (Android only shows the
+    // prompt until it's been refused twice), then GPS fills in the nearest known location.
+    val location by vm.location.collectAsStateWithLifecycle()
+    var choosingLocation by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
-    fun startRound() {
-        val granted = listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
-            .any { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
-        if (granted) go()
+    fun granted() = listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+        .any { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
+    val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { vm.findLocation() }
+    fun findLocation() {
+        if (granted()) vm.findLocation()
         else askLocation.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+    }
+    var askedOnOpen by rememberSaveable { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        if (!askedOnOpen && vm.signedIn) { askedOnOpen = true; findLocation() }
+    }
+    if (choosingLocation) {
+        uk.co.fieldarcheryscoring.ui.components.ChooseSetupLocationSheet(
+            state = location,
+            known = remember { vm.knownPlaces() },
+            onChoose = { id, name, d -> vm.chooseLocation(id, name, d); choosingLocation = false },
+            onNew = { name, priv -> vm.nameNewLocation(name, priv) { choosingLocation = false } },
+            onNone = { vm.clearLocation(); choosingLocation = false },
+            onDismiss = { choosingLocation = false },
+        )
+    }
+    location.similar?.let { matches ->
+        uk.co.fieldarcheryscoring.ui.components.SimilarLocationsDialog(
+            matches, location.similarFor?.name.orEmpty(),
+            onUse = { m -> vm.settleSimilar(m) { choosingLocation = false } },
+            onNew = { vm.settleSimilar(null) { choosingLocation = false } },
+            onCancel = vm::cancelSimilar,
+        )
     }
 
     Scaffold(
@@ -223,6 +249,12 @@ fun NewRoundScreen(
                 // 3.2.24 (Pete): your bow and arrows for this bow style (only asked with two or more).
                 EquipmentPickers(equipment, onBow = vm::pickBow, onArrows = vm::pickArrows)
             }
+
+            // 3.2.43 (Pete): where the round is shot, chosen before it starts.
+            uk.co.fieldarcheryscoring.ui.components.SetupLocationCard(
+                state = location, signedIn = vm.signedIn, group = f.group || f.live,
+                onFind = { findLocation() }, onChange = { choosingLocation = true }, onSignIn = onSignIn,
+            )
 
             SectionCard(title = "Shoot") {
                 DateField(

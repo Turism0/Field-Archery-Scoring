@@ -5,7 +5,7 @@ import * as friends from '../data/friends'
 import { CardHeader, GroupCard, RunningStats, TargetRow, memberName, memberUsernameUnder, roleLabel } from './Parts'
 import { getRound } from '../data/db'
 import { getAccount } from '../data/account'
-import { LocationChip, LocationSheet } from './Locations'
+import { LocationChip } from './Locations'
 import { deleteRound, groupOf, setStatus } from '../data/rounds'
 import { ROUND_TYPE_NAMES, canGoTo, classLine, funPoints, roundStats, roundTotal, statsTargetCount, statsTotal, target, targetsLine } from '../domain/round'
 import { TARGET_TYPE_NAMES, describeAnimal, describeArrows, isComplete, totalPoints } from '../domain/scoring'
@@ -39,7 +39,6 @@ export function Scorecard({ id }: { id: string }) {
   }, [id])
   const [sent, setSent] = useState<string[]>([])
   const desktop = useDesktop()
-  const [locOpen, setLocOpen] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [exporting, setExporting] = useState(false)
   if (!round) return <Bar title="Scorecard" onBack={() => go('/')} />
@@ -66,7 +65,7 @@ export function Scorecard({ id }: { id: string }) {
         {beat && <Card title="Personal best" cls="hi">
           <div>Your best average for {ROUND_TYPE_NAMES[round.type]}, {bowName(round.bowStyle)}: {pbAverage(round).toFixed(1)} per {round.type === 'WOODSMAN' ? 'target' : 'animal'}{funPoints(round) ? ' (fun shots left out)' : ''}. It beat {pbAverage(beat).toFixed(1)} ({ukDate(beat.shootDate)}).</div>
         </Card>}
-        {!mirror && <LocationChip round={round} signedIn={!!account} onClick={() => setLocOpen(true)} />}
+        {!mirror && <LocationChip round={round} signedIn={!!account} />}
         {weather && <div class="sub" style="padding:0 4px">{weatherIcon(weather.code)} {weatherLine(weather)}<span style="opacity:.7"> · Weather data by Open-Meteo.com</span></div>}
         {inGroup && <GroupCard group={group} currentId={round.id} names={names} />}
         {(() => {
@@ -95,7 +94,6 @@ export function Scorecard({ id }: { id: string }) {
         </div></div>
       </main>
       {/* 3.2.40 (Pete): no floating "Edit scores" (it covered the scores); the ✎ in the bar does it. */}
-      <LocationSheet roundId={round.id} open={locOpen} onClose={() => setLocOpen(false)} />
       <ExportDialog open={exporting} rounds={[round]} onClose={() => setExporting(false)}
         what={`This round: ${ukDate(round.shootDate)}, ${targetsLine(round)}, ${roundTotal(round)} points.`} />
       <Dialog open={confirmDelete} title={inGroup ? 'Delete group round?' : 'Delete round?'} onClose={() => setConfirmDelete(false)}

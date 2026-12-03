@@ -83,6 +83,8 @@ import uk.co.fieldarcheryscoring.domain.ArcherClass
 import uk.co.fieldarcheryscoring.domain.BowStyle
 import uk.co.fieldarcheryscoring.domain.NearbyLocation
 import uk.co.fieldarcheryscoring.domain.PlaceMatch
+import uk.co.fieldarcheryscoring.domain.PendingPlace
+import uk.co.fieldarcheryscoring.domain.LocationMatch
 import uk.co.fieldarcheryscoring.domain.HandicapModel
 import uk.co.fieldarcheryscoring.domain.PersonalHandicap
 import uk.co.fieldarcheryscoring.domain.handicapEntry
@@ -1813,6 +1815,39 @@ internal fun equipmentChoices(
         Equipment.choose(b, a, style, bowId, arrowId, last?.bowId, last?.arrowId)
     }
 
+/**
+ * 3.2.43 (Pete): the shoot location on the new round screen. GPS fills in the nearest known location within the
+ * catchment; the archer can change it, name a new one, or have none (it can be set later in Round details).
+ */
+data class SetupLocation(
+    /** Taking a position / asking the server. */
+    val finding: Boolean = false,
+    /** Tried: no position (no permission, GPS off or no fix). */
+    val noFix: Boolean = false,
+    val fixLat: Double? = null,
+    val fixLon: Double? = null,
+    /** Known locations near the position, nearest first; [offline]: from the phone's copy. */
+    val nearby: List<NearbyLocation> = emptyList(),
+    val offline: Boolean = false,
+    /** The location chosen (null: none). */
+    val id: String? = null,
+    val name: String? = null,
+    val distanceMetres: Int? = null,
+    /** Filled in from GPS (not picked by hand). */
+    val auto: Boolean = false,
+    /** Picked by hand (GPS no longer changes it). */
+    val manual: Boolean = false,
+    /** A new name with no signal: made when there's signal. */
+    val pending: PendingPlace? = null,
+    /** A new name that might be a location already known: pick one, or say it's new. */
+    val similar: List<PlaceMatch>? = null,
+    val similarFor: PendingPlace? = null,
+    val busy: Boolean = false,
+    val error: String? = null,
+) {
+    val label: String? get() = name ?: pending?.let { "${it.name} (added when there's signal)" }
+}
+
 class NewRoundViewModel(
     private val profiles: ProfileRepository,
     private val rounds: RoundRepository,
@@ -1875,6 +1910,99 @@ class NewRoundViewModel(
 
     fun update(change: (NewRoundForm) -> NewRoundForm) = _form.update { it?.let(change) }
 
+    // ---- 3.2.43 (Pete): the shoot location, chosen here ----
+
+    private val _location = MutableStateFlow(SetupLocation())
+    val location: StateFlow<SetupLocation> = _location.asStateFlow()
+
+    /** Takes a position and fills in the nearest known location (unless one was picked by hand). Needs an account. */
+    fun findLocation() {
+        if (!signedIn || _location.value.finding) return
+        _location.update { it.copy(finding = true, noFix = false, error = null) }
+        viewModelScope.launch {
+            val fix = locations.fixNow()
+            if (fix == null) { _location.update { it.copy(finding = false, noFix = true) }; return@launch }
+            _location.update { it.copy(fixLat = fix.latitude, fixLon = fix.longitude) }
+            try {
+                val (list, offline) = locations.nearbyAt(fix.latitude, fix.longitude)
+                val nearest = list.firstOrNull { it.distanceMetres <= LocationMatch.CATCHMENT_METRES }
+                _location.update { l ->
+                    val fill = !l.manual && nearest != null
+                    l.copy(finding = false, nearby = list, offline = offline,
+                        id = if (fill) nearest!!.id else l.id, name = if (fill) nearest!!.name else l.name,
+                        distanceMetres = if (fill) nearest!!.distanceMetres else l.distanceMetres, auto = fill || l.auto)
+                }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                _location.update { it.copy(finding = false, error = e.friendlyMessage()) }
+            }
+        }
+    }
+
+    /** Every location the phone knows, by name, to choose from. */
+    fun knownPlaces(): List<uk.co.fieldarcheryscoring.domain.KnownPlace> = locations.knownPlaces()
+
+    fun chooseLocation(id: String, name: String, distanceMetres: Int? = null) = _location.update {
+        it.copy(id = id, name = name, distanceMetres = distanceMetres, auto = false, manual = true, pending = null, similar = null, similarFor = null, error = null)
+    }
+
+    fun clearLocation() = _location.update {
+        it.copy(id = null, name = null, distanceMetres = null, auto = false, manual = true, pending = null, similar = null, similarFor = null)
+    }
+
+    /**
+     * A new location: at the phone's position (no position: name only). With signal it's made now, asking first about
+     * similar ones; with none it's kept and made when there's signal. [onDone] when it's chosen.
+     */
+    fun nameNewLocation(name: String, isPrivate: Boolean, skip: Set<String> = emptySet(), onDone: () -> Unit = {}) {
+        val l = _location.value
+        val p = PendingPlace(name.trim(), isPrivate, l.fixLat == null, l.fixLat, l.fixLon, skip)
+        _location.update { it.copy(busy = true, error = null) }
+        viewModelScope.launch {
+            try {
+                val made = locations.createPlace(p.name, isPrivate, p.latitude, p.longitude, check = true, skip = skip)
+                chooseLocation(made.id, made.name)
+                onDone()
+            } catch (e: LocationRepository.SimilarExists) {
+                _location.update { it.copy(similar = e.matches, similarFor = p) }
+            } catch (e: LocationRepository.NameTaken) {
+                chooseLocation(e.existing.id, e.existing.name)
+                _location.update { it.copy(error = "There's already a location called ${e.existing.name}, so that's used.") }
+                onDone()
+            } catch (e: ApiException) {
+                if (!e.isNetwork) {
+                    _location.update { it.copy(error = e.message) }
+                } else {
+                    // No signal: check the phone's copy, then keep the name for later.
+                    val local = LocationMatch.matches(p.name, p.latitude, p.longitude, locations.knownPlaces(), skip)
+                    if (local.isNotEmpty()) _location.update { it.copy(similar = local, similarFor = p) }
+                    else {
+                        _location.update { it.copy(id = null, name = null, distanceMetres = null, auto = false, manual = true, pending = p) }
+                        onDone()
+                    }
+                }
+            } finally {
+                _location.update { it.copy(busy = false) }
+            }
+        }
+    }
+
+    /** The answer to "Is it one of these?": [use] one, or null: it's a new place after all. */
+    fun settleSimilar(use: PlaceMatch?, onDone: () -> Unit = {}) {
+        val p = _location.value.similarFor ?: return
+        if (use != null) { chooseLocation(use.id, use.name, use.distanceMetres); onDone(); return }
+        val skip = p.skip + _location.value.similar.orEmpty().map { it.id }
+        _location.update { it.copy(similar = null, similarFor = null) }
+        nameNewLocation(p.name, p.isPrivate, skip, onDone)
+    }
+
+    fun cancelSimilar() = _location.update { it.copy(similar = null, similarFor = null) }
+
+    private suspend fun applyLocation(roundId: String) {
+        val l = _location.value
+        locations.applySetup(roundId, l.id, l.name, l.pending, l.fixLat, l.fixLon)
+    }
+
     /**
      * Live group: makes the group on this phone (with a join code), then [onLive] opens the lobby. With no signal the
      * others join phone to phone and the server is told later (2.3); nothing is kept if the server turns the group down.
@@ -1894,7 +2022,7 @@ class NewRoundViewModel(
             )
             try {
                 repo.create(groupId, f.liveMethod, f.liveExpected ?: 0)
-                locations.captureFor(ownId)
+                applyLocation(ownId)   // 3.2.43: chosen on this screen (the host's, for everyone)
                 update { it.copy(starting = false) }
                 onLive(groupId)
             } catch (e: ApiException) {
@@ -1921,8 +2049,8 @@ class NewRoundViewModel(
                     bowId = equipmentChoice.value?.bowId, arrowId = equipmentChoice.value?.arrowId,
                 )
             }
-            // GPS fix in the background (if allowed); scoring starts straight away.
-            locations.captureFor(id)
+            // 3.2.43 (Pete): the location chosen on this screen (a group: every card).
+            applyLocation(id)
             onCreated(id)
         }
     }
@@ -2139,6 +2267,9 @@ class EditRoundViewModel(
 
     private val _form = MutableStateFlow<EditRoundForm?>(null)
     val form: StateFlow<EditRoundForm?> = _form.asStateFlow()
+
+    /** 3.2.43: the round as it is now, for its location (changed from here, saved straight away). */
+    val liveRound: StateFlow<Round?> = rounds.round(roundId).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** 3.2.24: the bows and arrows for the bow style, starting on the round's own (own round only). */
     val equipmentChoice: StateFlow<EquipmentChoice?> =

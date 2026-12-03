@@ -49,8 +49,20 @@ import uk.co.fieldarcheryscoring.ui.components.SegmentedChoice
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun EditRoundScreen(vm: EditRoundViewModel, onBack: () -> Unit) {
+fun EditRoundScreen(
+    vm: EditRoundViewModel,
+    onBack: () -> Unit,
+    /** 3.2.43 (Pete): the round's location is changed here (not on the scoring screen or scorecard). */
+    locationVm: uk.co.fieldarcheryscoring.ui.RoundLocationViewModel? = null,
+    onPickLocation: () -> Unit = {},
+) {
     val form by vm.form.collectAsStateWithLifecycle()
+    val liveRound by vm.liveRound.collectAsStateWithLifecycle()
+    var showLocation by remember { mutableStateOf(false) }
+    val lr = liveRound
+    if (showLocation && locationVm != null && lr != null) {
+        uk.co.fieldarcheryscoring.ui.components.LocationSheet(locationVm, lr.location, onDismiss = { showLocation = false }, onPickOnMap = onPickLocation)
+    }
     val equipment by vm.equipmentChoice.collectAsStateWithLifecycle()
     var confirmRemove by remember { mutableStateOf(false) }
 
@@ -88,6 +100,17 @@ fun EditRoundScreen(vm: EditRoundViewModel, onBack: () -> Unit) {
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            if (locationVm != null && lr != null) {
+                val signedIn by locationVm.signedIn.collectAsStateWithLifecycle()
+                SectionCard(
+                    title = "Location",
+                    subtitle = (if (f.groupName != null) "Group round: for everyone. " else "") + "Changes are saved straight away.",
+                ) {
+                    uk.co.fieldarcheryscoring.ui.components.LocationChip(lr.location, signedIn, onClick = { showLocation = true }, shootDate = lr.shootDate)
+                    if (!signedIn) Text("Sign in to set the location.", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
             SectionCard(
                 title = "Shoot",
                 subtitle = if (f.groupName != null) "Group round: the date and number of targets change for everyone." else null,

@@ -68,12 +68,19 @@ val LocalChampionships = androidx.compose.runtime.staticCompositionLocalOf { uk.
  * "NFAS Nationals 2025 · held at X" (the year from [shootDate]).
  */
 @Composable
-fun LocationChip(location: RoundLocation, signedIn: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier,
+fun LocationChip(location: RoundLocation, signedIn: Boolean, onClick: (() -> Unit)?, modifier: Modifier = Modifier,
                  shootDate: java.time.LocalDate? = null) {
+    // 3.2.43 (Pete): on the scoring screen and scorecard it's read-only (onClick null): changed in Round details.
+    val readOnly = onClick == null
     val scheme = MaterialTheme.colorScheme
-    val needsName = location.status == LocationStatus.NEEDS_NAME || location.status == LocationStatus.CHECK
+    val needsName = onClick != null && (location.status == LocationStatus.NEEDS_NAME || location.status == LocationStatus.CHECK)
     val champLine = LocalChampionships.current.line(location.id, location.name, shootDate)
-    val (text, action) = when (location.status) {
+    val (text, action) = if (readOnly) when (location.status) {
+        LocationStatus.SET -> (champLine ?: location.name ?: "Location set") to null
+        LocationStatus.QUEUED -> "${location.pending?.name ?: "New location"} (added when there's signal)" to null
+        LocationStatus.LOOKING -> "Finding location…" to null
+        else -> "No location (set it in Round details)" to null
+    } else when (location.status) {
         LocationStatus.SET -> (champLine ?: location.name ?: "Location set") to (if (champLine != null) "Change" else "Not here?")
         LocationStatus.NEEDS_NAME -> "New location" to "Name it"
         // 3.2.25: named with no signal.
@@ -85,7 +92,7 @@ fun LocationChip(location: RoundLocation, signedIn: Boolean, onClick: () -> Unit
     Surface(
         color = if (needsName) scheme.tertiaryContainer else scheme.surfaceContainerLow,
         contentColor = if (needsName) scheme.onTertiaryContainer else scheme.onSurfaceVariant,
-        modifier = modifier.fillMaxWidth().clickable(enabled = signedIn, onClick = onClick),
+        modifier = modifier.fillMaxWidth().clickable(enabled = signedIn && onClick != null, onClick = { onClick?.invoke() }),
     ) {
         Row(
             Modifier.padding(horizontal = 16.dp, vertical = 6.dp),

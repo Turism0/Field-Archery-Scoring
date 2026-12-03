@@ -278,6 +278,13 @@ abstract class RoundDao {
     @Query("UPDATE round SET fix_lat = :lat, fix_lon = :lon, location_state = 'PENDING_LOOKUP' WHERE id = :id AND location_id IS NULL")
     abstract suspend fun setFix(id: String, lat: Double, lon: Double)
 
+    /**
+     * 3.2.43: the position taken on the new round screen, kept for "Not here?" later; the location was already chosen
+     * there (or left empty), so nothing is looked up. Doesn't count as an edit.
+     */
+    @Query("UPDATE round SET fix_lat = :lat, fix_lon = :lon WHERE id = :id")
+    abstract suspend fun setFixOnly(id: String, lat: Double, lon: Double)
+
     /** Rounds with a position still to look up. */
     @Query("SELECT * FROM round WHERE location_state = 'PENDING_LOOKUP' AND deleted = 0 AND hidden_owner IS NULL AND fix_lat IS NOT NULL")
     abstract suspend fun pendingLocationLookups(): List<RoundEntity>

@@ -5,7 +5,8 @@ import { cachedFriends, getAccount, getProfile, type Friend } from '../data/acco
 import { startRound, deleteRound, type MemberDraft } from '../data/rounds'
 import { create, METHODS, type LiveMethod } from '../data/live'
 import { getRound } from '../data/db'
-import { captureFor } from '../data/locations'
+import { applySetup } from '../data/locations'
+import { ChooseSetupLocation, SetupLocationCard, useSetupLocation } from './SetupLocation'
 import {
   AGE_NAMES, BOW_STYLES, CLASS_NAMES, MAX_GROUP, MAX_NOTES, MAX_START_TARGET, MAX_TARGETS, ROUND_TYPE_NAMES, ageGroupFor, startTargetOk, type AgeGroup, type ArcherClass,
 } from '../domain/round'
@@ -40,6 +41,9 @@ export function NewRound({ type }: { type: RoundType }) {
   const [expected, setExpected] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // 3.2.43 (Pete): the shoot location is chosen here (filled in from GPS when you're at a known one).
+  const where = useSetupLocation(!!account)
+  const [choosing, setChoosing] = useState(false)
 
   useEffect(() => {
     getProfile().then(p => {
@@ -72,7 +76,7 @@ export function NewRound({ type }: { type: RoundType }) {
       const id = await startRound({ shootDate: date, targetCount: count, archerClass: cls!, ageGroup: age!, bowStyle: bow!, type,
         members: group ? members.map(({ key: _, ...m }) => m) : [], groupId: isLive ? crypto.randomUUID() : undefined,
         startTarget: startText ? startN : null, notes, bowId: choice?.bowId ?? null, arrowId: choice?.arrowId ?? null })
-      captureFor(id)   // shoot location: one GPS position, looked up when there's signal
+      await applySetup(id, where.state.choice, where.state.fix)   // the host's choice, for everyone in the group
       if (isLive) {
         const r = (await getRound(id))!
         try { await create(r.groupId!, method, exp) } catch (e) { await deleteRound(r); throw e }
@@ -129,6 +133,8 @@ export function NewRound({ type }: { type: RoundType }) {
           {/* 3.2.24 (Pete): your bow and arrows for this bow style (only asked with two or more). */}
           <EquipmentPickers choice={choice} onBow={id => { setBowId(id); setArrowId(null) }} onArrows={setArrowId} />
         </Card>
+        <SetupLocationCard state={where.state} signedIn={!!account} group={group} onFind={where.find} onChange={() => setChoosing(true)} />
+        <ChooseSetupLocation open={choosing} state={where.state} onChoose={where.choose} onClose={() => setChoosing(false)} />
         <Card title="Shoot">
           <Field label="Shoot date"><input type="date" value={date} onInput={e => setDate((e.target as HTMLInputElement).value)} /></Field>
           <Field label="Number of targets" help={targets && !countOk ? `1 to ${MAX_TARGETS}` : undefined}>

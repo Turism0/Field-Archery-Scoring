@@ -272,6 +272,48 @@ export async function nearbyOrCached(r: Round): Promise<{ list: NearbyLocation[]
   }
 }
 
+// ---- 3.2.43 (Pete): the location is chosen on the new round screen ----
+
+/** Locations near a point, nearest first (with no signal, this device's copy: cached). */
+export async function nearbyAt(lat: number, lon: number): Promise<{ list: NearbyLocation[]; cached: boolean }> {
+  try {
+    const j = await authed(t => request('POST', '/api/locations/nearby', { latitude: lat, longitude: lon, radiusMetres: NOT_HERE_RADIUS }, t))
+    return { list: (j.locations ?? []).map((l: any) => ({ id: l.locationId, name: l.name, distanceMetres: l.distanceMetres })), cached: false }
+  } catch (e) {
+    const known = await getPlaceCache()
+    if (!(e instanceof ApiError && e.isNetwork) || !known.length) throw e
+    return { list: nearbyPlaces(known, lat, lon, NOT_HERE_RADIUS), cached: true }
+  }
+}
+
+/** A new location named on the new round screen, made now (SimilarExists / NameTaken; network errors thrown). */
+export async function createPlace(p: PendingPlace, check: boolean): Promise<KnownPlace> { return send(p, check) }
+
+/** No signal: a new name that might be a location already on this device. */
+export async function localMatches(p: PendingPlace): Promise<PlaceMatch[]> {
+  return placeMatches(p.name, p.latitude, p.longitude, await getPlaceCache(), p.skip)
+}
+
+/**
+ * Gives a new round (a group: every card) the location chosen on the new round screen: an existing one, a new name to
+ * make (no signal: kept for later), or none. [fix]: where the device was, kept for "Not here?" (nothing looked up).
+ */
+export async function applySetup(roundId: string, choice: { id: string; name: string } | { pending: PendingPlace } | null,
+  fix: { lat: number; lon: number } | null) {
+  const r = await getRound(roundId)
+  if (!r) return
+  if (fix) {
+    const all = r.groupId ? await groupRounds(r.groupId) : [r]
+    await putRounds(all.map(x => ({ ...x, fixLat: fix.lat, fixLon: fix.lon })))
+  }
+  if (!choice) return
+  if ('id' in choice) { await setLocation(roundId, choice.id, choice.name); return }
+  try { await createFor(roundId, choice.pending, false) } catch (e) {
+    if (e instanceof NameTaken) await setLocation(roundId, e.existing.id, e.existing.name)
+    // Anything else: the round starts with no location; it can be set in Round details.
+  }
+}
+
 /** Took a position now for a round with none. */
 export async function captureNow(roundId: string): Promise<boolean> {
   const fix = await currentPosition()

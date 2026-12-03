@@ -154,8 +154,6 @@ fun ScoringScreen(
             qrOutcome = uk.co.fieldarcheryscoring.ui.QrCheckOutcome(problem = "Couldn't open the scanner (${e.javaClass.simpleName}: ${e.message}). Read the scores out instead.")
         }
     }
-    var showLocation by rememberSaveable { mutableStateOf(false) }
-    var askedForName by rememberSaveable { mutableStateOf(false) }
     val signedIn by locationVm.signedIn.collectAsStateWithLifecycle()
     val live by vm.live.collectAsStateWithLifecycle()
     val manualCheck by vm.manualCheck.collectAsStateWithLifecycle()
@@ -194,14 +192,7 @@ fun ScoringScreen(
     LaunchedEffect(r?.id) { if (r != null) vm.ensureTargetSelected(r) }
     // Round details changed (e.g. fewer targets): make sure the open target still exists.
     LaunchedEffect(r?.targetCount) { if (r != null) vm.ensureTargetSelected(r) }
-    // Nothing known nearby: ask for the location's name once (they can also tap the location line later).
-    LaunchedEffect(r?.location?.status) {
-        // 3.2.25: and once if a name given with no signal might be a location already known.
-        if ((r?.location?.status == LocationStatus.NEEDS_NAME || r?.location?.status == LocationStatus.CHECK) && !askedForName) {
-            askedForName = true
-            showLocation = true
-        }
-    }
+    // 3.2.43 (Pete): the location is chosen on the new round screen and changed in Round details, not here.
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
@@ -276,7 +267,7 @@ fun ScoringScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     // The group shares one location: show the scorer's (theirs has the GPS position).
-                    LocationChip(shownLocation(group, r), signedIn, onClick = { showLocation = true }, shootDate = r.shootDate)
+                    LocationChip(shownLocation(group, r), signedIn, onClick = null, shootDate = r.shootDate)
                     if (inGroup && targetNo > 0) {
                         GroupStrip(group, currentId, targetNo, showTotal = { display.forCard(it.role == GroupRole.SCORER).total }, onName = { naming = it }) { vm.selectMember(it) }
                     }
@@ -343,9 +334,6 @@ fun ScoringScreen(
 
     }
 
-    if (showLocation && r != null) {
-        LocationSheet(locationVm, shownLocation(group, r), onDismiss = { showLocation = false }, onPickOnMap = onPickLocation)
-    }
     if (showCard && r != null) {
         ScorecardSheet(
             round = r,

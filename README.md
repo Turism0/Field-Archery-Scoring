@@ -4,6 +4,14 @@ Android app for scoring field archery rounds (Big Game and Woodsman). Works full
 
 **Stack:** Kotlin, Jetpack Compose (Material 3), Room (SQLite), Navigation Compose, WorkManager, osmdroid (OpenStreetMap). minSdk 26, targetSdk 36, compileSdk 36. AGP 9.5.2 (built-in Kotlin 2.4), Gradle 9.6, KSP 2.3, Room 2.8.
 
+## Version 3.2.43
+
+- **3.2.43 (app and web app; no SQL, nothing changed in the API): the location is chosen when you set up a round (Pete).**
+  - The new round screen has a **Location** card. Signed in, it gets your position when the screen opens and fills in the nearest known location within a quarter of a mile; **Change** (or **Choose** when there's none) lists the locations near you, searches every known location (championships included), adds a new one (pinned where you are now, or name only with no position; similar names are checked as before) or sets no location.
+  - Starting without a location is allowed; it can be added later in Round details. For a group or live group the host's choice is for everyone. With no signal a new name is kept and added when there's signal, as before.
+  - The location line on the scoring screen and the scorecard is read-only (no more location sheet popping up while scoring). It's changed in **Round details**, which has a Location section (saved straight away).
+  - Android: the location permission is asked when the new round screen opens instead of when the round starts.
+
 ## Version 3.2.42
 
 - **3.2.42 (API, app and web app; SQL 021, schema 17 – run it BEFORE publishing the API): championship locations (Pete).**
