@@ -5,7 +5,7 @@
     failed in SSMS – a collation clash in its checks, and a PRINT the server wouldn't compile – so the two championship
     locations weren't set up. This does just that part:
         "NFAS 3d champs"  -> "NFAS 3D Championships" (3DS)
-        "championships"   -> "NFAS Nationals"        (NATIONALS)
+        "NFAS National Championships" -> "NFAS Nationals" (NATIONALS)
     (matched ignoring case; rounds already on them stay on them). If one isn't found it's made new. It stops without
     changing anything if an old one is private or has a map pin, or a new name belongs to another public location.
 
@@ -24,7 +24,7 @@ GO
 
 DECLARE @pairs TABLE (Champs VARCHAR(10) NOT NULL, OldName NVARCHAR(60) COLLATE Latin1_General_100_CI_AS NOT NULL, NewName NVARCHAR(60) COLLATE Latin1_General_100_CI_AS NOT NULL);
 INSERT @pairs VALUES ('3DS', N'NFAS 3d champs', N'NFAS 3D Championships'),
-                     ('NATIONALS', N'championships', N'NFAS Nationals');
+                     ('NATIONALS', N'NFAS National Championships', N'NFAS Nationals');
 
 DECLARE @c VARCHAR(10), @old NVARCHAR(60), @new NVARCHAR(60), @id UNIQUEIDENTIFIER, @problem NVARCHAR(400), @rounds INT;
 

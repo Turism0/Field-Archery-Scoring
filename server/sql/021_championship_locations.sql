@@ -12,7 +12,7 @@
 
     The two name-only locations already used for them are turned into the championship locations and renamed:
         "NFAS 3d champs"  -> "NFAS 3D Championships" (3DS)
-        "championships"   -> "NFAS Nationals"        (NATIONALS)
+        "NFAS National Championships" -> "NFAS Nationals" (NATIONALS)
     (matched ignoring case; rounds already on them stay on them). If one isn't found it's made new. Check the names in
     #Champ below before running if they've changed.
 
@@ -41,7 +41,7 @@ GO
 IF OBJECT_ID(N'tempdb..#Champ') IS NOT NULL DROP TABLE #Champ;
 CREATE TABLE #Champ (Champs VARCHAR(10) NOT NULL, OldName NVARCHAR(60) COLLATE Latin1_General_100_CI_AS NOT NULL, NewName NVARCHAR(60) COLLATE Latin1_General_100_CI_AS NOT NULL);
 INSERT #Champ VALUES ('3DS', N'NFAS 3d champs', N'NFAS 3D Championships'),
-                     ('NATIONALS', N'championships', N'NFAS Nationals');
+                     ('NATIONALS', N'NFAS National Championships', N'NFAS Nationals');
 GO
 
 -- Stop before changing anything if a name is a problem.

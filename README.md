@@ -7,13 +7,13 @@ Android app for scoring field archery rounds (Big Game and Woodsman). Works full
 ## Version 3.2.42
 
 - **3.2.42 (API, app and web app; SQL 021, schema 17 – run it BEFORE publishing the API): championship locations (Pete).**
-  - The NFAS Nationals and NFAS 3D Championships are held somewhere different every year, so each has one fixed location with no map pin. SQL 021 turns the name-only "championships" and "NFAS 3d champs" into **NFAS Nationals** and **NFAS 3D Championships** (rounds on them stay), adds ShootLocation.Championship and the ChampVenue table.
+  - The NFAS Nationals and NFAS 3D Championships are held somewhere different every year, so each has one fixed location with no map pin. SQL 021 turns the name-only "NFAS National Championships" and "NFAS 3d champs" into **NFAS Nationals** and **NFAS 3D Championships** (rounds on them stay), adds ShootLocation.Championship and the ChampVenue table.
   - They can't be put on the map, renamed, made private, merged or deleted, and are never possible duplicates or merge suggestions. They're no longer in the map's "No map pin" list; when choosing a location for a round they're offered on their own under **Championships**.
   - A round there is that year's championship (the year from its shoot date). The location line on the scorecard and scoring screen says e.g. "NFAS Nationals 2025 · held at Bowmen of X" (or "venue not set yet"), also with no signal (kept on the device with the locations).
   - **Venues**: Admins and the Owner set where each year's championship was held on its location page – a known shoot location (linked) or just a name (GET/PUT/DELETE /api/championships/venues/{champs}/{year}).
   - The championship's page has a year choice (All years, or one year); your scorecards, friends and the all-archer stats follow it.
   - Test-Locations checks the championships stay as they are, aren't duplicates, and that only Admins set venues.
-  - **021a** (3 Dec): the first 021 stopped part-way in SSMS (a collation clash and a PRINT it wouldn't compile): the schema was made but the two locations weren't set up. Run `021a_championship_locations_fix.sql` to finish it (021 itself is fixed for new databases).
+  - **021a** (3 Dec): the first 021 stopped part-way in SSMS (a collation clash and a PRINT it wouldn't compile): the schema was made but the two locations weren't set up. Run `021a_championship_locations_fix.sql` to finish it (021 itself is fixed for new databases). On the live database 021a didn't find "championships" (it's "NFAS National Championships") and made an empty NFAS Nationals; that was swapped by hand on 3 Dec (the empty one removed, "NFAS National Championships" made NFAS Nationals with its 11 rounds). Both scripts now use the right name.
 
 ## Version 3.2.41
 
