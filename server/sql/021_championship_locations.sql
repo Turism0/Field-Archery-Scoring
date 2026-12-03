@@ -19,6 +19,7 @@
     The fieldarchery_api login already reads and writes every table (009); nothing extra to grant.
     Run in SSMS on Mimir as an administrator (check the query window's status bar: not fieldarchery_api).
     Run this BEFORE publishing API 3.2.42. Safe to run again.
+    (Fixed 3 Dec: the first version clashed on collation and didn't set up the two locations – 021a does that part.)
 */
 USE FieldArcheryScoring;
 GO
@@ -38,7 +39,7 @@ GO
 
 -- The locations to turn into the championships: the name they have now, and the name they're given.
 IF OBJECT_ID(N'tempdb..#Champ') IS NOT NULL DROP TABLE #Champ;
-CREATE TABLE #Champ (Champs VARCHAR(10) NOT NULL, OldName NVARCHAR(60) NOT NULL, NewName NVARCHAR(60) NOT NULL);
+CREATE TABLE #Champ (Champs VARCHAR(10) NOT NULL, OldName NVARCHAR(60) COLLATE Latin1_General_100_CI_AS NOT NULL, NewName NVARCHAR(60) COLLATE Latin1_General_100_CI_AS NOT NULL);
 INSERT #Champ VALUES ('3DS', N'NFAS 3d champs', N'NFAS 3D Championships'),
                      ('NATIONALS', N'championships', N'NFAS Nationals');
 GO
@@ -90,7 +91,7 @@ CREATE TABLE dbo.ChampVenue (
 GO
 
 -- Turn the existing name-only locations into the championships (or make them).
-DECLARE @c VARCHAR(10), @old NVARCHAR(60), @new NVARCHAR(60), @id UNIQUEIDENTIFIER;
+DECLARE @c VARCHAR(10), @old NVARCHAR(60), @new NVARCHAR(60), @id UNIQUEIDENTIFIER, @rounds INT;
 DECLARE champs CURSOR LOCAL FAST_FORWARD FOR SELECT Champs, OldName, NewName FROM #Champ;
 OPEN champs;
 FETCH NEXT FROM champs INTO @c, @old, @new;
@@ -102,8 +103,8 @@ BEGIN
     BEGIN
         UPDATE dbo.ShootLocation SET Championship = @c, Name = @new, RenamedUtc = CASE WHEN Name = @new THEN RenamedUtc ELSE SYSUTCDATETIME() END
         WHERE LocationId = @id;
-        PRINT CONCAT(N'"', @old, N'" is now the championship location "', @new, N'" (', @c, N'), ',
-            (SELECT COUNT(*) FROM dbo.Round WHERE LocationId = @id AND IsDeleted = 0), N' rounds on it.');
+        SET @rounds = (SELECT COUNT(*) FROM dbo.Round WHERE LocationId = @id AND IsDeleted = 0);
+        PRINT CONCAT(N'"', @old, N'" is now the championship location "', @new, N'" (', @c, N'), ', @rounds, N' rounds on it.');
     END
     ELSE
     BEGIN

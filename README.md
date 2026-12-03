@@ -13,6 +13,7 @@ Android app for scoring field archery rounds (Big Game and Woodsman). Works full
   - **Venues**: Admins and the Owner set where each year's championship was held on its location page – a known shoot location (linked) or just a name (GET/PUT/DELETE /api/championships/venues/{champs}/{year}).
   - The championship's page has a year choice (All years, or one year); your scorecards, friends and the all-archer stats follow it.
   - Test-Locations checks the championships stay as they are, aren't duplicates, and that only Admins set venues.
+  - **021a** (3 Dec): the first 021 stopped part-way in SSMS (a collation clash and a PRINT it wouldn't compile): the schema was made but the two locations weren't set up. Run `021a_championship_locations_fix.sql` to finish it (021 itself is fixed for new databases).
 
 ## Version 3.2.41
 
