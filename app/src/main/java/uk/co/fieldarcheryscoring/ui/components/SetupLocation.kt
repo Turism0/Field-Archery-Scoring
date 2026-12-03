@@ -15,6 +15,10 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -110,7 +114,6 @@ fun ChooseSetupLocationSheet(
     onNone: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var search by remember { mutableStateOf("") }
     var newName by remember { mutableStateOf("") }
     var private by remember { mutableStateOf(false) }
     val champs = LocalChampionships.current
@@ -131,31 +134,7 @@ fun ChooseSetupLocationSheet(
                     HorizontalDivider()
                 }
             }
-            item {
-                OutlinedTextField(
-                    value = search, onValueChange = { search = it.take(60) }, singleLine = true,
-                    label = { Text("Search all locations") }, modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            val term = search.trim()
-            if (term.length >= 2) {
-                val found = known.filter { it.name.contains(term, ignoreCase = true) }.take(20)
-                if (found.isEmpty()) item { Text("No known location matches \"$term\".", style = MaterialTheme.typography.bodyMedium) }
-                items(found, key = { "k" + it.id }) { k ->
-                    val extra = when {
-                        champs.champsOf(k.id) != null -> "Championship: the year comes from the round's date"
-                        k.isPrivate -> "Private"
-                        k.latitude == null -> "No map pin"
-                        else -> null
-                    }
-                    ListItem(
-                        headlineContent = { Text(k.name) },
-                        supportingContent = if (extra != null) ({ Text(extra) }) else null,
-                        modifier = Modifier.clickable { onChoose(k.id, k.name, null) },
-                    )
-                    HorizontalDivider()
-                }
-            }
+            item { LocationSearchDropdown(known, champs, onPick = { k -> onChoose(k.id, k.name, null) }) }
             item {
                 Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Not listed? Add it", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
@@ -183,6 +162,54 @@ fun ChooseSetupLocationSheet(
             }
             item {
                 TextButton(onClick = onNone, modifier = Modifier.padding(bottom = 24.dp)) { Text("No location for now") }
+            }
+        }
+    }
+}
+
+/**
+ * 3.2.44 (Pete): type to search or open the list – every known location, the championships first (Nationals, then
+ * the 3Ds), the rest A to Z. Typing narrows the list.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LocationSearchDropdown(known: List<KnownPlace>, champs: uk.co.fieldarcheryscoring.data.Championships, onPick: (KnownPlace) -> Unit) {
+    var text by remember { mutableStateOf("") }
+    var open by remember { mutableStateOf(false) }
+    val ordered = remember(known, champs) {
+        known.sortedWith(
+            compareBy<KnownPlace>({ when (champs.champsOf(it.id)) { "NATIONALS" -> 0; "3DS" -> 1; else -> 2 } }, { it.name.lowercase() }),
+        )
+    }
+    val term = text.trim()
+    val shown = if (term.isEmpty()) ordered else ordered.filter { it.name.contains(term, ignoreCase = true) }
+    ExposedDropdownMenuBox(expanded = open, onExpandedChange = { open = it }) {
+        OutlinedTextField(
+            value = text,
+            onValueChange = { text = it.take(60); open = true },
+            singleLine = true,
+            label = { Text("Search or pick a location") },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = open) },
+            modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryEditable),
+        )
+        ExposedDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            if (shown.isEmpty()) DropdownMenuItem(text = { Text("No known location matches \"$term\".") }, onClick = { open = false }, enabled = false)
+            shown.forEach { k ->
+                val extra = when {
+                    champs.champsOf(k.id) != null -> "Championship: the year comes from the round's date"
+                    k.isPrivate -> "Private"
+                    k.latitude == null -> "No map pin"
+                    else -> null
+                }
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(k.name)
+                            if (extra != null) Text(extra, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    },
+                    onClick = { open = false; text = ""; onPick(k) },
+                )
             }
         }
     }

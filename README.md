@@ -4,6 +4,11 @@ Android app for scoring field archery rounds (Big Game and Woodsman). Works full
 
 **Stack:** Kotlin, Jetpack Compose (Material 3), Room (SQLite), Navigation Compose, WorkManager, osmdroid (OpenStreetMap). minSdk 26, targetSdk 36, compileSdk 36. AGP 9.5.2 (built-in Kotlin 2.4), Gradle 9.6, KSP 2.3, Room 2.8.
 
+## Version 3.2.44
+
+- **3.2.44 (app and web app; no SQL, nothing changed in the API apart from its version): choosing a location on the new round screen (Pete).**
+  - "Search all locations" is now a search-or-pick drop-down: type to narrow it, or open the list to scroll every known location. NFAS Nationals and NFAS 3D Championships are at the top, the rest A to Z.
+
 ## Version 3.2.43
 
 - **3.2.43 (app and web app; no SQL, nothing changed in the API): the location is chosen when you set up a round (Pete).**

@@ -90,7 +90,6 @@ export function ChooseSetupLocation({ open, state, onChoose, onClose }: {
   open: boolean; state: SetupLocationState; onChoose: (c: SetupChoice, distanceMetres?: number | null) => void; onClose: () => void
 }) {
   const [known, setKnown] = useState<loc.MapLocation[]>([])
-  const [search, setSearch] = useState('')
   const [name, setName] = useState('')
   const [priv, setPriv] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -100,7 +99,7 @@ export function ChooseSetupLocation({ open, state, onChoose, onClose }: {
 
   useEffect(() => {
     if (!open) return
-    setSearch(''); setName(''); setPriv(false); setError(null); setSimilar(null)
+    setName(''); setPriv(false); setError(null); setSimilar(null)
     loc.knownOrCached().then(k => setKnown(k.list), () => setKnown([]))
   }, [open])
 
@@ -125,8 +124,6 @@ export function ChooseSetupLocation({ open, state, onChoose, onClose }: {
     } finally { setBusy(false) }
   }
 
-  const term = search.trim().toLowerCase()
-  const found = term.length >= 2 ? known.filter(k => k.name.toLowerCase().includes(term)).slice(0, 20) : []
   const pick = (id: string, n: string, d: number | null = null) => { onChoose({ id, name: n }, d); onClose() }
   return (
     <Dialog open={open} title="Shoot location" onClose={onClose} actions={<button onClick={onClose}>Close</button>}>
@@ -136,13 +133,7 @@ export function ChooseSetupLocation({ open, state, onChoose, onClose }: {
           {state.nearby.slice(0, 8).map(n => <button class="row between plain" disabled={busy} onClick={() => pick(n.id, n.name, n.distanceMetres)}>
             <span>📍 {n.name}</span><span class="sub">{loc.distanceText(n.distanceMetres)}</span></button>)}
         </>}
-        <Field label="Search all locations"><input maxLength={60} value={search} onInput={e => setSearch((e.target as HTMLInputElement).value)} /></Field>
-        {term.length >= 2 && !found.length && <div class="sub">No known location matches "{search.trim()}".</div>}
-        {found.map(k => {
-          const extra = champs?.locations[k.id] ? "Championship: the year comes from the round's date" : k.isPrivate ? 'Private' : k.latitude == null ? 'No map pin' : null
-          return <button class="row between plain" disabled={busy} onClick={() => pick(k.id, k.name)}>
-            <span>📍 {k.name}</span>{extra && <span class="sub">{extra}</span>}</button>
-        })}
+        <LocationCombo known={known} champs={champs} disabled={busy} onPick={k => pick(k.id, k.name)} />
         <h3 class="section">Not listed? Add it</h3>
         <div class="sub">{state.fix ? "It's pinned on the map where you are now." : 'No position, so it\'s added by name only (no map pin).'}</div>
         <Field label="Club or ground name"><input maxLength={60} value={name} disabled={busy} onInput={e => { setName((e.target as HTMLInputElement).value); setSimilar(null) }} /></Field>
@@ -160,5 +151,40 @@ export function ChooseSetupLocation({ open, state, onChoose, onClose }: {
         <button class="plain" onClick={() => { onChoose(null); onClose() }}>No location for now</button>
       </div>
     </Dialog>
+  )
+}
+
+/**
+ * 3.2.44 (Pete): type to search or open the list – every known location, the championships first (Nationals, then
+ * the 3Ds), the rest A to Z. Typing narrows the list.
+ */
+function LocationCombo({ known, champs, disabled, onPick }: {
+  known: loc.MapLocation[]; champs: loc.Championships | undefined; disabled: boolean; onPick: (k: loc.MapLocation) => void
+}) {
+  const [text, setText] = useState('')
+  const [open, setOpen] = useState(false)
+  const rank = (id: string) => ({ NATIONALS: 0, '3DS': 1 } as Record<string, number>)[champs?.locations[id] ?? ''] ?? 2
+  const ordered = [...known].sort((a, b) => rank(a.id) - rank(b.id) || a.name.localeCompare(b.name, 'en-GB', { sensitivity: 'base' }))
+  const term = text.trim().toLowerCase()
+  const shown = term ? ordered.filter(k => k.name.toLowerCase().includes(term)) : ordered
+  return (
+    <div class="combo">
+      <label class="field">Search or pick a location
+        <div class="row" style="flex-wrap:nowrap;gap:4px">
+          <input maxLength={60} value={text} disabled={disabled} placeholder="Type a name, or open the list"
+            onFocus={() => setOpen(true)} onInput={e => { setText((e.target as HTMLInputElement).value); setOpen(true) }}
+            onKeyDown={e => { if (e.key === 'Escape') setOpen(false) }} />
+          <button type="button" class="icon" aria-label={open ? 'Close the list' : 'Open the list'} disabled={disabled} onClick={() => setOpen(o => !o)}>{open ? '▴' : '▾'}</button>
+        </div>
+      </label>
+      {open && <div class="combolist" role="listbox">
+        {!shown.length && <div class="sub">No known location matches "{text.trim()}".</div>}
+        {shown.map(k => {
+          const extra = champs?.locations[k.id] ? "Championship: the year comes from the round's date" : k.isPrivate ? 'Private' : k.latitude == null ? 'No map pin' : null
+          return <button type="button" role="option" class="row between plain" disabled={disabled} onClick={() => { setOpen(false); setText(''); onPick(k) }}>
+            <span>📍 {k.name}</span>{extra && <span class="sub">{extra}</span>}</button>
+        })}
+      </div>}
+    </div>
   )
 }

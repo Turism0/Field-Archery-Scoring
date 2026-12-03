@@ -325,3 +325,7 @@ label.check input { width: 20px; height: 20px; flex: none; }
 .hchart .dot { fill: var(--primary); }
 .hchart .grid { stroke: var(--outline-v); stroke-dasharray: 4 4; stroke-width: 1; }
 .hchart text { fill: var(--muted); font-size: 11px; }
+
+/* 3.2.43b: the location search-or-pick list on the new round screen. */
+.combolist { max-height: 280px; overflow-y: auto; border: 1px solid var(--outline-v); border-radius: 12px; padding: 4px 8px; margin-top: 4px; }
+.combolist button.plain { width: 100%; text-align: left; }
