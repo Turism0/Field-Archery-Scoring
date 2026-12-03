@@ -150,6 +150,47 @@ try {
     $p2 = Call GET "/api/locations/$L1/page" -Token $admin
     Expect 'page: only Admins see who named a public location' ($p1.Status -eq 200 -and -not $p1.Body.location.createdBy -and $p2.Body.location.createdBy -eq $name) "($($p1.Status) $($p1.Body.location.createdBy), $($p2.Body.location.createdBy))"
 
+    # 3.2.42 (Pete): the championship locations (SQL 021) are offered for rounds but stay as they are, and aren't duplicates.
+    $r = Call GET '/api/locations/named' -Token $A
+    $nat = @($r.Body.locations) | Where-Object { $_.championship -eq 'NATIONALS' } | Select-Object -First 1
+    $tds = @($r.Body.locations) | Where-Object { $_.championship -eq '3DS' } | Select-Object -First 1
+    Expect 'the Nationals and 3D Championships locations are offered (021_championship_locations.sql run)' ($r.Status -eq 200 -and $nat -and $tds) "($($r.Status))"
+    if ($nat) {
+        $NAT = $nat.locationId
+        $r = Call PUT "/api/locations/$NAT/position" @{ latitude = $lat; longitude = $lon } -Token $admin
+        Expect "a championship can't be put on the map" ($r.Status -eq 409 -and $r.Body.error -eq 'championship') "($($r.Status) $($r.Body.error))"
+        $r = Call PUT "/api/admin/locations/$NAT" @{ name = "zz_test Nats $tag" } -Token $admin
+        Expect "a championship can't be renamed" ($r.Status -eq 409 -and $r.Body.error -eq 'championship') "($($r.Status) $($r.Body.error))"
+        $r = Call POST "/api/admin/locations/$L1/merge" @{ intoId = $NAT } -Token $admin
+        Expect "nothing can be merged into a championship" ($r.Status -eq 409 -and $r.Body.error -eq 'championship') "($($r.Status) $($r.Body.error))"
+        $r = Call DELETE "/api/locations/$NAT" -Token $admin
+        Expect "a championship can't be deleted" ($r.Status -in 403, 409) "($($r.Status) $($r.Body.error))"
+        $r = Call GET '/api/admin/locations/duplicates' -Token $admin
+        $withChamp = @($r.Body.pairs) | Where-Object { $_.a.locationId -in $NAT, $tds.locationId -or $_.b.locationId -in $NAT, $tds.locationId }
+        Expect "championships are never possible duplicates" ($r.Status -eq 200 -and -not $withChamp) "($(@($withChamp).Count))"
+        $p = Call GET "/api/locations/$NAT/page" -Token $A
+        Expect "a championship's page: no pin, can't be placed or deleted" ($p.Status -eq 200 -and $p.Body.location.championship -eq 'NATIONALS' -and -not $p.Body.location.canPlace -and -not $p.Body.location.canDelete -and -not $p.Body.location.canSetVenue) "($($p.Body.location | ConvertTo-Json -Compress))"
+
+        # Venues: Admins and the Owner set where each year's championship was held (1901: a test year nobody uses).
+        $r = Call PUT '/api/championships/venues/NATIONALS/1901' @{ name = "zz_test Venue $tag" } -Token $A
+        Expect "an archer can't set a championship's venue" ($r.Status -eq 403) "($($r.Status))"
+        $r = Call PUT '/api/championships/venues/NATIONALS/1901' @{ name = "zz_test Venue $tag" } -Token $admin
+        Expect "an Admin sets a venue by name" ($r.Status -eq 200 -and $r.Body.name -eq "zz_test Venue $tag" -and -not $r.Body.locationId) "($($r.Status) $($r.Body | ConvertTo-Json -Compress))"
+        $r = Call PUT '/api/championships/venues/NATIONALS/1901' @{ locationId = $L1 } -Token $admin
+        Expect "...or as a shoot location" ($r.Status -eq 200 -and $r.Body.locationId -eq $L1) "($($r.Status) $($r.Body | ConvertTo-Json -Compress))"
+        $r = Call PUT '/api/championships/venues/NATIONALS/1901' @{ locationId = $tds.locationId } -Token $admin
+        Expect "...but not a championship" ($r.Status -eq 400) "($($r.Status))"
+        $r = Call GET '/api/championships/venues' -Token $A
+        $v = @($r.Body.venues) | Where-Object { $_.champs -eq 'NATIONALS' -and $_.year -eq 1901 }
+        Expect "archers get the venues" ($r.Status -eq 200 -and $v.locationId -eq $L1) "($($r.Status))"
+        $p = Call GET "/api/locations/$NAT/page?year=1901" -Token $admin
+        $y = @($p.Body.location.years) | Where-Object { $_.year -eq 1901 }
+        Expect "the championship's page lists the year with its venue" ($p.Status -eq 200 -and $y.venue.locationId -eq $L1 -and $p.Body.location.canSetVenue) "($($p.Status))"
+        $r = Call DELETE '/api/championships/venues/NATIONALS/1901' -Token $admin
+        $r2 = Call GET '/api/championships/venues' -Token $A
+        Expect "an Admin clears a venue" ($r.Status -eq 204 -and -not (@($r2.Body.venues) | Where-Object { $_.year -eq 1901 })) "($($r.Status))"
+    }
+
     $r = Call PUT "/api/admin/locations/$L1" @{ name = "zz_test Renamed $tag" } -Token $admin
     Expect 'admin renames a location' ($r.Status -eq 200 -and $r.Body.name -eq "zz_test Renamed $tag") "($($r.Status) $($r.Body.message))"
     $r = Call GET "/api/rounds/$R1" -Token $A

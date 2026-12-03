@@ -28,6 +28,14 @@ data class MapLocation(
     val canPlace: Boolean = false,
     /** On a location page (3.2.14): you're an Admin or the Owner, so you can move it on the map. */
     val canMove: Boolean = false,
+    /**
+     * 3.2.42 (Pete): NATIONALS or 3DS – a championship location: no map pin ever, a new venue every year (the year comes
+     * from the round's shoot date). Can't be placed, renamed, made private, merged or deleted.
+     */
+    val championship: String? = null,
+    /** On a championship's page: its years (with rounds or a venue), newest first; [canSetVenue] for Admins and the Owner. */
+    val years: List<ChampYear> = emptyList(),
+    val canSetVenue: Boolean = false,
     /** On a location page (3.2.16): you named it, or you're the Owner, so you can delete it; [roundsHere] for the warning. */
     val canDelete: Boolean = false,
     val roundsHere: Int = 0,
@@ -54,10 +62,14 @@ data class MapLocation(
 ) {
     val hasPin: Boolean get() = latitude != null && longitude != null
 
-    /** "Name (private)", "Name (no map pin)" for a pick list. */
-    val label: String get() = name + listOfNotNull(if (isPrivate) "private" else null, if (hasPin) null else "no map pin")
+    /** "Name (private)", "Name (no map pin)", "Name (championship)" for a pick list. */
+    val label: String get() = name + listOfNotNull(if (isPrivate) "private" else null,
+        if (championship != null) "championship" else if (hasPin) null else "no map pin")
         .joinToString("") { " ($it)" }
 }
+
+/** One year of a championship (3.2.42): everyone's finished rounds there that year, and where it was held. */
+data class ChampYear(val year: Int, val rounds: Int, val venueLocationId: String?, val venueName: String?)
 
 data class LocationFriend(
     val archerId: String,
@@ -105,6 +117,8 @@ class LocationPageRepository(
     private val accounts: AccountStore,
     /** 3.2.25: the phone's copy of the locations you can use, for Known locations with no signal. */
     private val cache: PlaceCache? = null,
+    /** 3.2.42: championship venues, updated straight away when an Admin sets one. */
+    private val championships: ChampionshipStore? = null,
 ) {
 
     private val _changes = MutableStateFlow(0)
@@ -217,8 +231,32 @@ class LocationPageRepository(
         changed()
     }
 
-    suspend fun page(locationId: String): LocationPage = call { token ->
-        val json = api.locationPage(token, locationId)
+    /** 3.2.42: public shoot locations on the phone's copy (not championships), to choose a championship venue from. */
+    fun venueChoices(): List<uk.co.fieldarcheryscoring.domain.KnownPlace> {
+        val champIds = championships?.state?.value?.locations?.keys.orEmpty()
+        return cache?.places?.value.orEmpty().filter { !it.isPrivate && it.id !in champIds }.sortedBy { it.name.lowercase() }
+    }
+
+    /** 3.2.42: Admins and the Owner set where [year]'s championship was held: a shoot location, or a name. */
+    suspend fun setVenue(champs: String, year: Int, locationId: String?, name: String?) {
+        call { token ->
+            api.setChampionshipVenue(token, champs, year, locationId, name)
+            championships?.setVenues(api.championshipVenues(token))
+        }
+        changed()
+    }
+
+    suspend fun clearVenue(champs: String, year: Int) {
+        call { token ->
+            api.clearChampionshipVenue(token, champs, year)
+            championships?.setVenues(api.championshipVenues(token))
+        }
+        changed()
+    }
+
+    /** [year] (3.2.42): a championship's page for that year's championship only. */
+    suspend fun page(locationId: String, year: Int? = null): LocationPage = call { token ->
+        val json = api.locationPage(token, locationId, year)
         val location = json.getJSONObject("location")
         LocationPage(
             location = MapLocation(
@@ -240,6 +278,13 @@ class LocationPageRepository(
                 similarPublic = location.optJSONArray("similarPublic")?.objects().orEmpty().map { PendingPlaceJson.matchFrom(it) },
                 otherArchers = location.optInt("otherArchers"),
                 otherRounds = location.optInt("otherRounds"),
+                championship = location.optString("championship").takeIf { it.isNotBlank() && it != "null" },   // 3.2.42
+                canSetVenue = location.optBoolean("canSetVenue"),
+                years = location.optJSONArray("years")?.objects().orEmpty().map { y ->
+                    val v = y.optJSONObject("venue")
+                    ChampYear(y.getInt("year"), y.optInt("rounds"),
+                        v?.optString("locationId")?.takeIf { it.isNotBlank() && it != "null" }, v?.optString("name"))
+                },
             ),
             myRounds = json.getJSONArray("myRounds").objects().map { it.toRoundSummary() },
             friends = json.getJSONArray("friends").objects().map { f ->
@@ -303,6 +348,7 @@ private fun JSONObject.toMapLocation() = MapLocation(
     othersPrivate = optBoolean("othersPrivate"),
     createdBy = optString("createdBy").takeIf { it.isNotBlank() && it != "null" },   // 3.2.37
     checkSimilar = optBoolean("checkSimilar"),   // 3.2.33
+    championship = optString("championship").takeIf { it.isNotBlank() && it != "null" },   // 3.2.42
 )
 
 private fun JSONObject.toRoundSummary(): FriendRoundSummary {

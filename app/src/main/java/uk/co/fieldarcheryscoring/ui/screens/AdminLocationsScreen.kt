@@ -143,7 +143,8 @@ fun AdminLocationsScreen(
                         }
                         items(l.value, key = { it.id }) { loc ->
                             // Other people's private locations (Owner only): view-only (3.2.31: names and positions shown).
-                            LocationCard(loc, onClick = if (loc.hidden || loc.othersPrivate) null else ({ selected = loc }))
+                            // 3.2.42: a championship stays as it is.
+                            LocationCard(loc, onClick = if (loc.hidden || loc.othersPrivate || loc.championship != null) null else ({ selected = loc }))
                         }
                         if (l.value.any { it.hidden || it.othersPrivate }) {
                             item(key = "hiddenNote") {
@@ -165,7 +166,7 @@ fun AdminLocationsScreen(
     selected?.let { loc ->
         LocationActions(
             location = loc,
-            others = all.filter { it.id != loc.id && !it.hidden },
+            others = all.filter { it.id != loc.id && !it.hidden && it.championship == null },
             busy = busy,
             onRename = { name, private -> vm.rename(loc, name, private) { selected = null } },
             onMerge = { keep -> vm.merge(loc, keep) { selected = null } },
@@ -196,7 +197,7 @@ private fun LocationCard(loc: AdminLocation, onClick: (() -> Unit)?) {
                         "${loc.rounds} round${if (loc.rounds == 1) "" else "s"}",
                         loc.createdBy?.let { "named by $it" },
                         loc.createdUtc?.let { it.atZone(ZoneId.systemDefault()).toLocalDate().format(UkDate) },
-                        if (loc.latitude == null && !loc.hidden) "no map pin" else null,
+                        if (loc.championship != null) "championship: a new venue each year" else if (loc.latitude == null && !loc.hidden) "no map pin" else null,
                     ).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

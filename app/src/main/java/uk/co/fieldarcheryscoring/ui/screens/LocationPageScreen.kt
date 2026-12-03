@@ -88,6 +88,8 @@ fun LocationPageScreen(
     val page by vm.page.collectAsStateWithLifecycle()
     val handicap by vm.handicapModel.collectAsStateWithLifecycle()
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
+    val champYear by vm.year.collectAsStateWithLifecycle()   // 3.2.42
+    var venueFor by remember { mutableStateOf<ChampYearEdit?>(null) }
     val askPrivate by vm.askPrivate.collectAsStateWithLifecycle()
     val askDelete by vm.askDelete.collectAsStateWithLifecycle()
     val mergeTargets by vm.mergeTargets.collectAsStateWithLifecycle()
@@ -176,6 +178,11 @@ fun LocationPageScreen(
         onDispose { lifecycle.removeObserver(observer) }
     }
 
+    venueFor?.let { edit ->
+        VenueDialog(edit, choices = remember { vm.venueChoices() }, onDismiss = { venueFor = null },
+            onSave = { y, id, name -> vm.setVenue(y, id, name); venueFor = null })
+    }
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
@@ -256,7 +263,18 @@ fun LocationPageScreen(
                             }
                         }
 
-                        if (!data.location.hasPin) {
+                        // 3.2.42 (Pete): a championship – held somewhere different each year.
+                        if (data.location.championship != null) {
+                            item(key = "championship") {
+                                ChampionshipCard(
+                                    years = data.location.years, year = champYear, canSetVenue = data.location.canSetVenue,
+                                    onYear = vm::setYear,
+                                    onEditVenue = { y -> venueFor = ChampYearEdit(y?.year, y?.venueLocationId, y?.venueName) },
+                                )
+                            }
+                        }
+
+                        if (!data.location.hasPin && data.location.championship == null) {
                             item(key = "noPin") {
                                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
                                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -544,4 +562,94 @@ private fun SimilarPublicCard(
             }
         }
     }
+}
+
+
+/** 3.2.42: the venue being set for a championship year ([year] null: the Admin types the year). */
+private data class ChampYearEdit(val year: Int?, val venueId: String?, val venueName: String?)
+
+/**
+ * 3.2.42 (Pete): a championship's page – choose a year (or all years; the stats below follow) and see where each year's
+ * championship was held. Admins and the Owner set the venues.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun ChampionshipCard(
+    years: List<uk.co.fieldarcheryscoring.data.ChampYear>,
+    year: Int?,
+    canSetVenue: Boolean,
+    onYear: (Int?) -> Unit,
+    onEditVenue: (uk.co.fieldarcheryscoring.data.ChampYear?) -> Unit,
+) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Championship", style = MaterialTheme.typography.titleMedium)
+            Text("Held somewhere different each year, so it isn't on the map. A round here is that year's championship (from its date).",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (years.isNotEmpty()) {
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.FilterChip(selected = year == null, onClick = { onYear(null) }, label = { Text("All years") })
+                    years.forEach { y ->
+                        androidx.compose.material3.FilterChip(selected = year == y.year, onClick = { onYear(y.year) }, label = { Text("${y.year}") })
+                    }
+                }
+            }
+            val shown = if (year == null) years else years.filter { it.year == year }
+            shown.forEach { y ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("${y.year}: " + (y.venueName?.let { "held at $it" } ?: "venue not set yet"), style = MaterialTheme.typography.bodyLarge)
+                        Text("${y.rounds} round${if (y.rounds == 1) "" else "s"} here", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (canSetVenue) TextButton(onClick = { onEditVenue(y) }) { Text(if (y.venueName == null) "Set venue" else "Change") }
+                }
+            }
+            if (year != null && shown.isEmpty()) Text("No rounds here in $year.", style = MaterialTheme.typography.bodyMedium)
+            if (canSetVenue) TextButton(onClick = { onEditVenue(null) }) { Text("Set another year's venue (Admin)") }
+        }
+    }
+}
+
+/** 3.2.42: Admins and the Owner set where a year's championship was held – a known shoot location or just a name. */
+@Composable
+private fun VenueDialog(
+    edit: ChampYearEdit,
+    choices: List<uk.co.fieldarcheryscoring.domain.KnownPlace>,
+    onDismiss: () -> Unit,
+    onSave: (year: Int, venueId: String?, name: String?) -> Unit,
+) {
+    var yearText by remember { mutableStateOf(edit.year?.toString() ?: "") }
+    var name by remember { mutableStateOf(edit.venueName ?: "") }
+    var venueId by remember { mutableStateOf(edit.venueId) }
+    val year = yearText.toIntOrNull()?.takeIf { it in 1900..2200 }
+    val matches = if (name.trim().length < 2 || venueId != null) emptyList()
+        else choices.filter { it.name.contains(name.trim(), ignoreCase = true) }.take(5)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (edit.year != null) "Venue for ${edit.year}" else "Set a year's venue") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (edit.year == null) {
+                    androidx.compose.material3.OutlinedTextField(value = yearText, onValueChange = { yearText = it.filter(Char::isDigit).take(4) },
+                        label = { Text("Year") }, singleLine = true)
+                }
+                androidx.compose.material3.OutlinedTextField(value = name, onValueChange = { name = it.take(60); venueId = null },
+                    label = { Text("Where it was held") }, singleLine = true,
+                    supportingText = { Text(if (venueId != null) "A shoot location (on its page and the map)" else "Pick a shoot location below, or keep it as a name") })
+                matches.forEach { m ->
+                    TextButton(onClick = { name = m.name; venueId = m.id }) { Text(m.name) }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(year!!, venueId, name.trim()) }, enabled = year != null && name.trim().length >= 2) { Text("Save") }
+        },
+        dismissButton = {
+            Row {
+                if (edit.venueName != null && edit.year != null) TextButton(onClick = { onSave(edit.year, null, null) }) { Text("Clear") }
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+            }
+        },
+    )
 }

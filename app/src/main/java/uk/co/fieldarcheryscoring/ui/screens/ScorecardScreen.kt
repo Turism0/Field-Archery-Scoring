@@ -143,7 +143,7 @@ fun ScorecardScreen(
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     RoundHeader(r, equipment = equipmentLine)
                     personalBest?.let { (me, beat) -> PersonalBestCard(me, beat) }
-                    LocationChip(r.location, signedIn, onClick = { showLocation = true })
+                    LocationChip(r.location, signedIn, onClick = { showLocation = true }, shootDate = r.shootDate)
                     // 3.2.17: weather at the shoot location while the round was shot (looked up by the server).
                     weather?.let { w ->
                         Text(

@@ -10,6 +10,8 @@ export interface AdminLocation {
   rounds: number; isPrivate: boolean; hidden: boolean
   /** 3.2.31 (Pete): someone else's private location (Owner only), name and position shown, view-only. */
   othersPrivate: boolean
+  /** 3.2.42 (Pete): NATIONALS or 3DS – a championship location: can't be renamed, put on the map or merged. */
+  championship: string | null
 }
 /** distanceMetres null when either has no map pin (3.0): paired on their names. */
 export interface DuplicatePair { a: AdminLocation; b: AdminLocation; distanceMetres: number | null; reasons: string[] }
@@ -17,6 +19,7 @@ export interface DuplicatePair { a: AdminLocation; b: AdminLocation; distanceMet
 const toLoc = (l: any): AdminLocation => ({
   id: l.locationId, name: l.name, latitude: l.latitude ?? null, longitude: l.longitude ?? null, createdUtc: l.createdUtc ?? null,
   createdBy: l.createdBy ?? null, rounds: l.rounds ?? 0, isPrivate: !!l.isPrivate, hidden: !!l.hidden, othersPrivate: !!l.othersPrivate,
+  championship: l.championship ?? null,
 })
 
 export async function archers(): Promise<AdminArcher[]> {

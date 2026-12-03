@@ -119,7 +119,11 @@ fun LocationMapScreen(
     val taken by vm.taken.collectAsStateWithLifecycle()
     val similar by vm.similar.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
-    val named by vm.named.collectAsStateWithLifecycle()
+    val allNamed by vm.named.collectAsStateWithLifecycle()
+    // 3.2.42 (Pete): the championships have no fixed place, so they're never in the "No map pin" list (nobody can put
+    // them on the map); when choosing a location for a round they're offered on their own, above it.
+    val named = allNamed.filter { it.championship == null }
+    val champLocations = if (pickMode) allNamed.filter { it.championship != null } else emptyList()
     var showNamed by remember { mutableStateOf(false) }
     /** 3.2.33: the list of your private locations with a similar public one, when there's more than one. */
     var showCheck by remember { mutableStateOf(false) }
@@ -194,12 +198,12 @@ fun LocationMapScreen(
                                 Text("Tap the map where ${placeName ?: "the shoot"} ${if (move) "really " else ""}is.", style = MaterialTheme.typography.bodySmall,
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
                             }
-                        } else if (named.isNotEmpty() && !placing) {
-                            // Name-only locations aren't on the map: a button lists them.
+                        } else if ((named.isNotEmpty() || champLocations.isNotEmpty()) && !placing) {
+                            // Name-only locations aren't on the map: a button lists them (3.2.42: and the championships).
                             FilledTonalButton(
                                 onClick = { showNamed = true },
                                 modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp).padding(bottom = if (pickMode) 0.dp else 72.dp),
-                            ) { Text("No map pin (${named.size})") }
+                            ) { Text(if (champLocations.isNotEmpty()) "Championships & no map pin" else "No map pin (${named.size})") }
                         }
                         Legend(
                             Modifier.align(Alignment.BottomStart).padding(12.dp),
@@ -282,9 +286,22 @@ fun LocationMapScreen(
     if (showNamed) {
         ModalBottomSheet(onDismissRequest = { showNamed = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
             Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("No map pin", style = MaterialTheme.typography.headlineSmall)
-                Text(
-                    "Shoots known by name only, e.g. championships from years ago." + if (pickMode) " Tap one to use it for this round." else "",
+                if (champLocations.isNotEmpty()) {
+                    Text("Championships", style = MaterialTheme.typography.headlineSmall)
+                    Text("Held somewhere different each year: the year comes from the round's date.",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    champLocations.forEach { loc ->
+                        ListItem(
+                            headlineContent = { Text(loc.name) },
+                            supportingContent = { Text((if (loc.myRounds > 0) "You: ${loc.myRounds}" else "Not shot") + " · everyone: ${loc.rounds}") },
+                            modifier = Modifier.clickable { showNamed = false; onOpenLocation(loc) },
+                        )
+                        HorizontalDivider()
+                    }
+                }
+                if (named.isNotEmpty()) Text("No map pin", style = MaterialTheme.typography.headlineSmall)
+                if (named.isNotEmpty()) Text(
+                    "Shoots known by name only." + if (pickMode) " Tap one to use it for this round." else "",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

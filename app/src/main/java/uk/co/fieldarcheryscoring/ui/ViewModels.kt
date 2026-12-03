@@ -855,13 +855,42 @@ class LocationPageViewModel(private val repo: LocationPageRepository, saved: Sav
     private val _refreshing = MutableStateFlow(false)
     val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
 
+    // ---- 3.2.42 (Pete): a championship's page – one year's championship, or all years (null) ----
+    private val _year = MutableStateFlow<Int?>(saved.get<Int>("champYear"))
+    val year: StateFlow<Int?> = _year.asStateFlow()
+    private val savedState = saved
+
+    fun setYear(y: Int?) {
+        if (y == _year.value) return
+        _year.value = y
+        savedState["champYear"] = y
+        load()
+    }
+
+    /** Public shoot locations the phone knows (not championships), to choose a venue from. */
+    fun venueChoices(): List<uk.co.fieldarcheryscoring.domain.KnownPlace> = repo.venueChoices()
+
+    /** Admins and the Owner: where [y]'s championship was held – a shoot location ([venueId]) or a [name]; both null clears it. */
+    fun setVenue(y: Int, venueId: String?, name: String?) {
+        val champs = (_page.value as? Load.Ready)?.value?.location?.championship ?: return
+        viewModelScope.launch {
+            try {
+                if (venueId == null && name.isNullOrBlank()) repo.clearVenue(champs, y) else repo.setVenue(champs, y, venueId, name?.trim())
+                _message.value = if (venueId == null && name.isNullOrBlank()) "Venue for $y cleared." else "Venue for $y saved."
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                _message.value = e.friendlyMessage()
+            }
+        }
+    }
+
     init { load() }
 
     fun load(showSpinner: Boolean = false) {
         viewModelScope.launch {
             if (showSpinner) _refreshing.value = true
             _page.value = try {
-                Load.Ready(repo.page(locationId))
+                Load.Ready(repo.page(locationId, _year.value))
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 Load.Failed(e.friendlyMessage())

@@ -35,6 +35,10 @@ function Get-Health([string]$Url) {
         if (-not $resp) { return $null }   # nothing answered at all
         $body = $null
         try { $body = $_.ErrorDetails.Message | ConvertFrom-Json } catch { }
+        # 3.2.42: Windows PowerShell 5.1 often leaves ErrorDetails empty; read the reply itself.
+        if (-not $body) {
+            try { $body = (New-Object System.IO.StreamReader($resp.GetResponseStream())).ReadToEnd() | ConvertFrom-Json } catch { }
+        }
         return [pscustomobject]@{ Status = [int]$resp.StatusCode; Body = $body }
     }
 }
@@ -105,8 +109,13 @@ if (-not $health) {
     Problem "$HealthUrl isn't answering. Check Event Viewer > Windows Logs > Application (IIS AspNetCore Module / .NET Runtime)."
     exit 1
 }
+# 3.2.34: the API refuses to work (503 database_out_of_date) until the database has the schema it needs.
+if ($health.Body.status -eq 'database_out_of_date') {
+    Problem "API $($health.Body.apiVersion) is running, but the database is schema $($health.Body.schemaVersion) and it needs $($health.Body.requiredSchema). $($health.Body.message)"
+    exit 1
+}
 if ($health.Body.apiVersion -eq $expected) { Ok "API is running version $($health.Body.apiVersion)" }
-else { Problem "API reports version '$($health.Body.apiVersion)', expected '$expected'. Were the new files copied in?"; exit 1 }
+else { Problem "API reports version '$($health.Body.apiVersion)' (HTTP $($health.Status)), expected '$expected'. Were the new files copied in? If HTTP 500, Event Viewer > Application has the error."; exit 1 }
 if ($health.Status -eq 200 -and $health.Body.database -eq 'ok') { Ok "database reachable (schema version $($health.Body.schemaVersion))" }
 else {
     Problem "the API can't reach the database (HTTP $($health.Status)). Check the login and password in appsettings.Production.json, and that Mimir is up. Event Viewer > Application has SQL Server's message."

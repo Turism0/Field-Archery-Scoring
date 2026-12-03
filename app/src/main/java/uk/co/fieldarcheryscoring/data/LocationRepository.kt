@@ -55,6 +55,8 @@ class LocationRepository(
     private val clock: Clock = Clock.systemUTC(),
     /** 3.2.25: the phone's copy of the locations you can use. */
     val cache: PlaceCache? = null,
+    /** 3.2.42: the championship locations and each year's venue, for scorecards. */
+    private val championships: ChampionshipStore? = null,
 ) {
     /** Work that must outlive the screen that started it (the fix after "Start round"). */
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -134,12 +136,18 @@ class LocationRepository(
                 o.optBoolean("isPrivate"))
         }
         val pinned = api.locationMap(token).getJSONArray("locations").places().filter { it.hasPin }
-        val named = try {
-            api.namedLocations(token).getJSONArray("locations").places()
+        val namedJson = try {
+            api.namedLocations(token).getJSONArray("locations")
         } catch (e: ApiException) {
-            if (e.status == 404) emptyList() else throw e
+            if (e.status == 404) null else throw e
         }
+        val named = namedJson?.places().orEmpty()
         if (accounts.account.value?.token == token) c.replace((pinned + named).distinctBy { it.id })
+        // 3.2.42 (Pete): the championship locations and where each year's was held (older servers: none).
+        championships?.let { store ->
+            namedJson?.let { a -> store.setLocations((0 until a.length()).map { a.getJSONObject(it) }) }
+            runCatching { api.championshipVenues(token) }.getOrNull()?.let { store.setVenues(it) }
+        }
     }
 
     /** Picks up renamed and merged locations for every round on the phone. */

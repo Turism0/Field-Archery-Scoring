@@ -18,8 +18,12 @@ namespace FieldArcheryApi.Locations;
 ///                                distanceMetres, reasons: [same_name|similar_name|nearby] }] } when a location you can use has the
 ///                                same or a similar name or is within 300 m; send again without it to make the new one anyway)
 ///                                (API 3.0: { name, noPin: true, isPrivate? } makes a name-only location: no map pin)
-///   GET  /api/locations/named    (API 3.0) → { locations: [{ locationId, name, isPrivate, myRounds, rounds, checkSimilar (3.2.33) }] } name-only locations
-///                                you can see (public, and your own private ones), by name: for choosing one for a round
+///   GET  /api/locations/named    (API 3.0) → { locations: [{ locationId, name, isPrivate, myRounds, rounds, checkSimilar (3.2.33),
+///                                championship (3.2.42) }] } name-only locations you can see (public, and your own private ones), by
+///                                name: for choosing one for a round
+///  3.2.42 (Pete): a championship location (ShootLocation.Championship NATIONALS / 3DS, made by SQL 021) has no pin and can't
+///  be put on the map, renamed, made private, merged or deleted (409 championship); possible duplicates and merge
+///  suggestions leave it out. Its venue each year is ChampVenue (ChampionshipEndpoints).
 ///   PUT  /api/locations/{id}/position { latitude, longitude } (API 3.0) → { locationId, name, latitude, longitude }: puts a
 ///                                name-only location on the map; its creator or an Admin; 409 already_placed if it has a pin
 ///                                (API 3.2.14: { latitude, longitude, move: true } moves a location already on the map; Admins
@@ -74,7 +78,7 @@ public static class LocationEndpoints
 
     private sealed record LocationRow(Guid LocationId, string Name, decimal Latitude, decimal Longitude);
     private sealed record AdminRow(Guid LocationId, string Name, decimal? Latitude, decimal? Longitude,
-        DateTime CreatedUtc, string? CreatedBy, int Rounds, bool IsPrivate);
+        DateTime CreatedUtc, string? CreatedBy, int Rounds, bool IsPrivate, string? Championship);
 
     /// <summary>What other archers see instead of a private location's name.</summary>
     public const string PrivateName = "Private location";
@@ -217,7 +221,7 @@ public static class LocationEndpoints
         return Results.Ok(new { locations = result });
     }
 
-    private sealed record NamedRow(Guid LocationId, string Name, bool IsPrivate, int MyRounds, int Rounds);
+    private sealed record NamedRow(Guid LocationId, string Name, bool IsPrivate, int MyRounds, int Rounds, string? Championship);
 
     /// <summary>
     /// Name-only locations (3.0) you can see – public ones and your own private ones – for choosing one for a round:
@@ -232,7 +236,8 @@ public static class LocationEndpoints
                 WHERE LocationId IS NOT NULL AND Status = 'COMPLETED' AND IsDeleted = 0)
             SELECT l.LocationId, l.Name, l.IsPrivate,
                    (SELECT COUNT(*) FROM done d WHERE d.LocationId = l.LocationId AND d.ArcherId = @me) AS MyRounds,
-                   (SELECT COUNT(*) FROM done d WHERE d.LocationId = l.LocationId) AS Rounds
+                   (SELECT COUNT(*) FROM done d WHERE d.LocationId = l.LocationId) AS Rounds,
+                   l.Championship
             FROM dbo.ShootLocation l
             WHERE l.MergedIntoId IS NULL AND l.Latitude IS NULL
               AND (l.IsPrivate = 0 OR l.CreatedById = @me)
@@ -241,7 +246,11 @@ public static class LocationEndpoints
         var check = await SimilarPublicIdsAsync(conn, user.ArcherId(), ct);   // 3.2.33
         return Results.Ok(new
         {
-            locations = rows.Select(r => new { r.LocationId, r.Name, r.IsPrivate, r.MyRounds, r.Rounds, checkSimilar = check.Contains(r.LocationId) }),
+            locations = rows.Select(r => new
+            {
+                r.LocationId, r.Name, r.IsPrivate, r.MyRounds, r.Rounds, checkSimilar = check.Contains(r.LocationId),
+                championship = r.Championship,   // 3.2.42: offered for a round, never put on the map
+            }),
         });
     }
 
@@ -254,12 +263,13 @@ public static class LocationEndpoints
         if (PositionProblem(req.Latitude, req.Longitude) is { } bad) return bad;
         await using var conn = await db.OpenAsync(ct);
         var loc = await conn.QuerySingleOrDefaultAsync<PlaceRow>(new CommandDefinition(
-            "SELECT Name, Latitude, IsPrivate, CreatedById FROM dbo.ShootLocation WHERE LocationId = @locationId AND MergedIntoId IS NULL;",
+            "SELECT Name, Latitude, IsPrivate, CreatedById, Championship FROM dbo.ShootLocation WHERE LocationId = @locationId AND MergedIntoId IS NULL;",
             new { locationId }, cancellationToken: ct));
         var mine = loc is not null && loc.CreatedById == user.ArcherId();
         // 3.2.38 (Pete): the Owner can place or move anyone's private location too.
         if (loc is null || (loc.IsPrivate && !mine && !user.IsOwner()))
             return Error(404, "no_such_location", "There's no location with that id (or it was merged into another).");
+        if (loc.Championship is not null) return ChampionshipFixed();   // 3.2.42
         // 3.2.14 (Pete): Admins and the Owner can move a location that's already on the map (e.g. pinned in the car park).
         var move = req.Move == true;
         if (move && !user.IsAdmin()) return Error(403, "not_admin", "Only an Admin can move a location on the map.");
@@ -274,7 +284,17 @@ public static class LocationEndpoints
         return Results.Ok(new { locationId, name = loc.Name, latitude = (double)lat, longitude = (double)lon });
     }
 
-    private sealed record PlaceRow(string Name, decimal? Latitude, bool IsPrivate, Guid? CreatedById);
+    private sealed record PlaceRow(string Name, decimal? Latitude, bool IsPrivate, Guid? CreatedById, string? Championship);
+
+    /// <summary>3.2.42: a championship location (NATIONALS / 3DS), or false.</summary>
+    public static async Task<bool> IsChampionshipAsync(SqlConnection conn, Guid locationId, System.Data.IDbTransaction? tx, CancellationToken ct) =>
+        await conn.ExecuteScalarAsync<int>(new CommandDefinition(
+            "SELECT COUNT(*) FROM dbo.ShootLocation WHERE LocationId = @locationId AND Championship IS NOT NULL;",
+            new { locationId }, tx, cancellationToken: ct)) > 0;
+
+    /// <summary>3.2.42 (Pete): the championships move every year, so their locations stay as they are.</summary>
+    private static IResult ChampionshipFixed() =>
+        Error(409, "championship", "A championship is held somewhere different each year, so its location can't be changed.");
 
     /// <summary>
     /// Admin list (2.0.17): public locations and your own private ones. The Owner also sees other people's private locations
@@ -288,7 +308,7 @@ public static class LocationEndpoints
         var rows = await conn.QueryAsync<AdminRow>(new CommandDefinition("""
             SELECT l.LocationId, l.Name, l.Latitude, l.Longitude, l.CreatedUtc, a.Username AS CreatedBy,
                    (SELECT COUNT(*) FROM dbo.Round r WHERE r.LocationId = l.LocationId AND r.IsDeleted = 0) AS Rounds,
-                   l.IsPrivate
+                   l.IsPrivate, l.Championship
             FROM dbo.ShootLocation l
             LEFT JOIN dbo.Archer a ON a.ArcherId = l.CreatedById
             WHERE l.MergedIntoId IS NULL
@@ -312,6 +332,7 @@ public static class LocationEndpoints
                     createdUtc = DateTime.SpecifyKind(r.CreatedUtc, DateTimeKind.Utc), r.CreatedBy, r.Rounds, r.IsPrivate,
                     hidden = false,
                     othersPrivate,
+                    championship = r.Championship,   // 3.2.42: can't be renamed, placed or merged
                 };
             }),
         });
@@ -324,6 +345,7 @@ public static class LocationEndpoints
         if (NameProblem(name) is { } badName) return badName;
 
         await using var conn = await db.OpenAsync(ct);
+        if (await IsChampionshipAsync(conn, locationId, null, ct)) return ChampionshipFixed();   // 3.2.42
         if (req.IsPrivate == true)
         {
             var creator = await conn.ExecuteScalarAsync<Guid?>(new CommandDefinition(
@@ -381,6 +403,7 @@ public static class LocationEndpoints
             return Error(404, "no_such_location", "There's no location with that id (or it was merged into another).");
         if (loc.CreatedById != me)
             return Error(403, "not_creator", "Only the archer who named a location can make it private or public.");
+        if (await IsChampionshipAsync(conn, locationId, tx, ct)) return ChampionshipFixed();   // 3.2.42
         if (loc.IsPrivate == makePrivate)
             return Results.Ok(new { locationId, name = loc.Name, isPrivate = makePrivate, roundsCleared = 0 });
 
@@ -446,6 +469,7 @@ public static class LocationEndpoints
             return Error(404, "no_such_location", "There's no location with that id (or it was merged into another).");
         if (!mine && !user.IsOwner())
             return Error(403, "not_creator", "Only the archer who named a location, or the Owner, can delete it.");
+        if (await IsChampionshipAsync(conn, locationId, tx, ct)) return ChampionshipFixed();   // 3.2.42
 
         var cleared = await conn.ExecuteScalarAsync<int>(new CommandDefinition("""
             DECLARE @gone TABLE (LocationId UNIQUEIDENTIFIER PRIMARY KEY);
@@ -508,6 +532,8 @@ public static class LocationEndpoints
         if (intoId == locationId) return Error(400, "same_location", "A location can't be merged into itself.");
 
         await using var conn = await db.OpenAsync(ct);
+        if (await IsChampionshipAsync(conn, locationId, null, ct) || await IsChampionshipAsync(conn, intoId, null, ct))
+            return ChampionshipFixed();   // 3.2.42
         var conflict = await DuplicateFinder.IsPairAsync(conn, Catchment(config), locationId, intoId, ct);
         await using var tx = await conn.BeginTransactionAsync(ct);
         var live = (await conn.QueryAsync<(Guid LocationId, bool OthersPrivate)>(new CommandDefinition("""
@@ -543,6 +569,8 @@ public static class LocationEndpoints
             WHERE LocationId = @locationId;
             -- 3.2.33: "not the same place" answers for a private location merged away aren't needed any more.
             DELETE dbo.LocationNotSame WHERE LocationId = @locationId;
+            -- 3.2.42: a championship venue that was the duplicate is now the one kept.
+            UPDATE dbo.ChampVenue SET VenueLocationId = @intoId WHERE VenueLocationId = @locationId;
             """, new { locationId, intoId, by }, tx, cancellationToken: ct));
         var name = await conn.ExecuteScalarAsync<string>(new CommandDefinition(
             "SELECT Name FROM dbo.ShootLocation WHERE LocationId = @intoId;", new { intoId }, tx, cancellationToken: ct));
@@ -690,7 +718,8 @@ public static class LocationEndpoints
 
     public sealed record SimilarMatch(Guid locationId, string name, bool isPrivate, int? distanceMetres, IReadOnlyList<string> reasons);
 
-    private sealed record SimilarRow(Guid LocationId, string Name, decimal? Latitude, decimal? Longitude, bool IsPrivate, Guid? CreatedById);
+    private sealed record SimilarRow(Guid LocationId, string Name, decimal? Latitude, decimal? Longitude, bool IsPrivate, Guid? CreatedById,
+        string? Championship = null);
 
     /// <summary>
     /// 3.2.25: live locations you can use (public, and your own private ones) that might be the one being named: the same
@@ -702,7 +731,7 @@ public static class LocationEndpoints
     /// <summary>Live locations you can use: public ones, and your own private ones.</summary>
     private static async Task<List<SimilarRow>> UsableRowsAsync(SqlConnection conn, Guid me, CancellationToken ct) =>
         (await conn.QueryAsync<SimilarRow>(new CommandDefinition("""
-            SELECT LocationId, Name, Latitude, Longitude, IsPrivate, CreatedById
+            SELECT LocationId, Name, Latitude, Longitude, IsPrivate, CreatedById, Championship
             FROM dbo.ShootLocation
             WHERE MergedIntoId IS NULL AND (IsPrivate = 0 OR CreatedById = @me);
             """, new { me }, cancellationToken: ct))).ToList();
@@ -731,7 +760,8 @@ public static class LocationEndpoints
         Best(AllPublicMatches(locationId, name, lat, lon, rows));
 
     private static IEnumerable<SimilarMatch> AllPublicMatches(Guid locationId, string name, decimal? lat, decimal? lon, IEnumerable<SimilarRow> rows) =>
-        Matches(name, (double?)lat, (double?)lon, rows.Where(r => !r.IsPrivate && r.LocationId != locationId));
+        // 3.2.42: never suggest merging a private location into a championship.
+        Matches(name, (double?)lat, (double?)lon, rows.Where(r => !r.IsPrivate && r.LocationId != locationId && r.Championship is null));
 
     /// <summary>3.2.33: the public locations an archer said aren't the same place as their private one.</summary>
     private static async Task<HashSet<(Guid, Guid)>> NotSameAsync(SqlConnection conn, Guid me, CancellationToken ct) =>

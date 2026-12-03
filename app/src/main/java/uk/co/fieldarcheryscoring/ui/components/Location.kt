@@ -59,16 +59,22 @@ import uk.co.fieldarcheryscoring.ui.Load
 import uk.co.fieldarcheryscoring.ui.RoundLocationViewModel
 import java.util.Locale
 
+/** 3.2.42 (Pete): the championship locations and each year's venue (provided once, for every screen). */
+val LocalChampionships = androidx.compose.runtime.staticCompositionLocalOf { uk.co.fieldarcheryscoring.data.Championships() }
+
 /**
  * One line showing where the round is: "Bowmen of X · Not here?", "New location – tap to name it",
- * "Finding location…" or "No location · Add". Tap opens the location sheet.
+ * "Finding location…" or "No location · Add". Tap opens the location sheet. 3.2.42: at a championship,
+ * "NFAS Nationals 2025 · held at X" (the year from [shootDate]).
  */
 @Composable
-fun LocationChip(location: RoundLocation, signedIn: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun LocationChip(location: RoundLocation, signedIn: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier,
+                 shootDate: java.time.LocalDate? = null) {
     val scheme = MaterialTheme.colorScheme
     val needsName = location.status == LocationStatus.NEEDS_NAME || location.status == LocationStatus.CHECK
+    val champLine = LocalChampionships.current.line(location.id, location.name, shootDate)
     val (text, action) = when (location.status) {
-        LocationStatus.SET -> (location.name ?: "Location set") to "Not here?"
+        LocationStatus.SET -> (champLine ?: location.name ?: "Location set") to (if (champLine != null) "Change" else "Not here?")
         LocationStatus.NEEDS_NAME -> "New location" to "Name it"
         // 3.2.25: named with no signal.
         LocationStatus.QUEUED -> "${location.pending?.name ?: "New location"} (added when there's signal)" to "Change"
@@ -87,7 +93,7 @@ fun LocationChip(location: RoundLocation, signedIn: Boolean, onClick: () -> Unit
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Icon(Icons.Filled.LocationOn, contentDescription = null, Modifier.size(16.dp))
-            Text(text, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            Text(text, style = MaterialTheme.typography.bodyMedium, maxLines = if (champLine != null) 2 else 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f))
             if (action != null) {
                 Text(action, style = MaterialTheme.typography.labelLarge, color = if (needsName) scheme.onTertiaryContainer else scheme.primary)

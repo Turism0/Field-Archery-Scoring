@@ -12,8 +12,8 @@ android {
         applicationId = "uk.co.fieldarcheryscoring"
         minSdk = 26
         targetSdk = 36
-        versionCode = 102
-        versionName = "3.2.41"
+        versionCode = 103
+        versionName = "3.2.42"
     }
 
     buildTypes {

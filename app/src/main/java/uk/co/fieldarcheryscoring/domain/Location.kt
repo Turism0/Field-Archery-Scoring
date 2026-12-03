@@ -30,7 +30,9 @@ data class PendingPlace(
     val matches: List<PlaceMatch> = emptyList(),
 )
 
-data class RoundLocation(val status: LocationStatus = LocationStatus.NONE, val name: String? = null, val pending: PendingPlace? = null)
+data class RoundLocation(val status: LocationStatus = LocationStatus.NONE, val name: String? = null, val pending: PendingPlace? = null,
+    /** 3.2.42: the location's id (e.g. to tell a championship location). */
+    val id: String? = null)
 
 /** A shoot location near the round's position, for "Not here?". */
 data class NearbyLocation(val id: String, val name: String, val distanceMetres: Int)

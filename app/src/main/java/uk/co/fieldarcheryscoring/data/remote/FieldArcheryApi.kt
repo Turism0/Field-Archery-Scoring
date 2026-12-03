@@ -161,8 +161,8 @@ class FieldArcheryApi(
     suspend fun locationMap(token: String): JSONObject = request("GET", "/api/locations/map", body = null, token = token)
 
     /** { location, myRounds, friends: [ { archerId, username, rounds, bestTotal, averagePerAnimal, roundsList } ], bowStyles } */
-    suspend fun locationPage(token: String, locationId: String): JSONObject =
-        request("GET", "/api/locations/$locationId/page", body = null, token = token)
+    suspend fun locationPage(token: String, locationId: String, year: Int? = null): JSONObject =
+        request("GET", "/api/locations/$locationId/page" + (year?.let { "?year=$it" } ?: ""), body = null, token = token)
 
     /** Admins and Owner: { locations: [ { locationId, name, latitude, longitude, createdUtc, createdBy, rounds } ] } */
     suspend fun adminLocations(token: String): JSONObject = request("GET", "/api/admin/locations", body = null, token = token)
@@ -345,6 +345,17 @@ class FieldArcheryApi(
 
     /** 3.2.34: Nationals and 3D Championships statistics (no names). */
     suspend fun championships(token: String): JSONObject = request("GET", "/api/championships", body = null, token = token)
+
+    /** 3.2.42: { venues: [{ champs, year, locationId, name }] } – where each year's championship was held. */
+    suspend fun championshipVenues(token: String): JSONObject = request("GET", "/api/championships/venues", body = null, token = token)
+
+    /** 3.2.42: Admins and the Owner set a championship's venue for a year: a shoot location ([locationId]) or a [name]. */
+    suspend fun setChampionshipVenue(token: String, champs: String, year: Int, locationId: String?, name: String?): JSONObject =
+        request("PUT", "/api/championships/venues/$champs/$year",
+            JSONObject().apply { if (locationId != null) put("locationId", locationId) else put("name", name) }, token)
+
+    suspend fun clearChampionshipVenue(token: String, champs: String, year: Int): JSONObject =
+        request("DELETE", "/api/championships/venues/$champs/$year", body = null, token = token)
 
     suspend fun requestHandicapFetch(token: String): JSONObject = request("POST", "/api/admin/handicap/fetch", JSONObject(), token)
 

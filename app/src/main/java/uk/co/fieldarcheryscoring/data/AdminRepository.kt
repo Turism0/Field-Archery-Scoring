@@ -31,6 +31,8 @@ data class AdminLocation(
     val hidden: Boolean = false,
     /** 3.2.31 (Pete): someone else's private location (Owner only), name and position shown, view-only. */
     val othersPrivate: Boolean = false,
+    /** 3.2.42 (Pete): NATIONALS or 3DS – a championship location: can't be renamed, put on the map or merged. */
+    val championship: String? = null,
 )
 
 /** Two locations that might be the same place. [reasons]: nearby, same_name, similar_name. */
@@ -86,6 +88,7 @@ class AdminRepository(private val api: FieldArcheryApi, private val accounts: Ac
                 isPrivate = l.optBoolean("isPrivate"),
                 hidden = l.optBoolean("hidden"),
                 othersPrivate = l.optBoolean("othersPrivate"),
+                championship = l.optString("championship").takeIf { it.isNotBlank() && it != "null" },
             )
         }
     }

@@ -4,6 +4,16 @@ Android app for scoring field archery rounds (Big Game and Woodsman). Works full
 
 **Stack:** Kotlin, Jetpack Compose (Material 3), Room (SQLite), Navigation Compose, WorkManager, osmdroid (OpenStreetMap). minSdk 26, targetSdk 36, compileSdk 36. AGP 9.5.2 (built-in Kotlin 2.4), Gradle 9.6, KSP 2.3, Room 2.8.
 
+## Version 3.2.42
+
+- **3.2.42 (API, app and web app; SQL 021, schema 17 – run it BEFORE publishing the API): championship locations (Pete).**
+  - The NFAS Nationals and NFAS 3D Championships are held somewhere different every year, so each has one fixed location with no map pin. SQL 021 turns the name-only "championships" and "NFAS 3d champs" into **NFAS Nationals** and **NFAS 3D Championships** (rounds on them stay), adds ShootLocation.Championship and the ChampVenue table.
+  - They can't be put on the map, renamed, made private, merged or deleted, and are never possible duplicates or merge suggestions. They're no longer in the map's "No map pin" list; when choosing a location for a round they're offered on their own under **Championships**.
+  - A round there is that year's championship (the year from its shoot date). The location line on the scorecard and scoring screen says e.g. "NFAS Nationals 2025 · held at Bowmen of X" (or "venue not set yet"), also with no signal (kept on the device with the locations).
+  - **Venues**: Admins and the Owner set where each year's championship was held on its location page – a known shoot location (linked) or just a name (GET/PUT/DELETE /api/championships/venues/{champs}/{year}).
+  - The championship's page has a year choice (All years, or one year); your scorecards, friends and the all-archer stats follow it.
+  - Test-Locations checks the championships stay as they are, aren't duplicates, and that only Admins set venues.
+
 ## Version 3.2.41
 
 - **3.2.41 (API, app and web app; no SQL): Admins and the Owner see who named each public location (Pete).**

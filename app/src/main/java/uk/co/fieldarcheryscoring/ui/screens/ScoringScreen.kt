@@ -276,7 +276,7 @@ fun ScoringScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     // The group shares one location: show the scorer's (theirs has the GPS position).
-                    LocationChip(shownLocation(group, r), signedIn, onClick = { showLocation = true })
+                    LocationChip(shownLocation(group, r), signedIn, onClick = { showLocation = true }, shootDate = r.shootDate)
                     if (inGroup && targetNo > 0) {
                         GroupStrip(group, currentId, targetNo, showTotal = { display.forCard(it.role == GroupRole.SCORER).total }, onName = { naming = it }) { vm.selectMember(it) }
                     }

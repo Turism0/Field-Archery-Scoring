@@ -37,7 +37,10 @@ class AppContainer(app: Application) {
     val syncScheduler = SyncScheduler(app, accountStore)
     /** 3.2.25: the phone's copy of the shoot locations you can use (for no signal). */
     val placeCache = uk.co.fieldarcheryscoring.data.PlaceCache(app)
-    val locationRepository = LocationRepository(app, db.roundDao(), api, accountStore, onChanged = { syncScheduler.request() }, cache = placeCache)
+    /** 3.2.42: the championship locations and each year's venue. */
+    val championshipStore = uk.co.fieldarcheryscoring.data.ChampionshipStore(app)
+    val locationRepository = LocationRepository(app, db.roundDao(), api, accountStore, onChanged = { syncScheduler.request() }, cache = placeCache,
+        championships = championshipStore)
     /** 3.2.24: bows and arrows. */
     val equipmentRepository = uk.co.fieldarcheryscoring.data.EquipmentRepository(db.equipmentDao(), onChanged = { syncScheduler.request() })
     val roundSyncer = RoundSyncer(db.roundDao(), api, accountStore, locationRepository, equipmentRepository)
@@ -48,7 +51,7 @@ class AppContainer(app: Application) {
     val roundRepository = RoundRepository(db.roundDao(), onChanged = { syncScheduler.request() }, names = archerNamesStore.names)
     val friendsRepository = FriendsRepository(api, accountStore, onAccepted = { syncScheduler.request() })
     val adminRepository = AdminRepository(api, accountStore)
-    val locationPageRepository = LocationPageRepository(api, accountStore, placeCache)
+    val locationPageRepository = LocationPageRepository(api, accountStore, placeCache, championshipStore)
     /** 3.2.17: Stats → Analysis → Compared with others. */
     val compareRepository = uk.co.fieldarcheryscoring.data.CompareRepository(api, accountStore)
     /** Live groups: one round scored on several phones through the server (2.1). */

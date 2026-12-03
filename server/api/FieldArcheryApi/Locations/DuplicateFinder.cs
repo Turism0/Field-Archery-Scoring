@@ -33,7 +33,8 @@ public static class DuplicateFinder
                    (SELECT COUNT(*) FROM dbo.Round r WHERE r.LocationId = l.LocationId AND r.IsDeleted = 0) AS Rounds
             FROM dbo.ShootLocation l
             LEFT JOIN dbo.Archer a ON a.ArcherId = l.CreatedById
-            WHERE l.MergedIntoId IS NULL;
+            WHERE l.MergedIntoId IS NULL
+              AND l.Championship IS NULL;   -- 3.2.42 (Pete): the championship locations are never possible duplicates
             """, cancellationToken: ct))).ToList();
         var approved = (await conn.QueryAsync<(Guid Low, Guid High)>(new CommandDefinition(
             "SELECT LocationLowId, LocationHighId FROM dbo.LocationPairApproval;", cancellationToken: ct)))

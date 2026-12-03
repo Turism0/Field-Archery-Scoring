@@ -25,6 +25,9 @@ namespace FieldArcheryApi.Locations;
 ///    PUT /api/locations/{id}/private; location.otherArchers / otherRounds: other archers' rounds here.)
 ///   (API 3.2.33: location.similarPublic: [{ locationId, name, isPrivate, distanceMetres, reasons }] – on your own private
 ///    location, similar public ones you haven't said are a different place: the app suggests merging.)
+///   (API 3.2.42, Pete: a championship location – location.championship NATIONALS / 3DS – has location.years: [{ year, rounds,
+///    venue: { locationId, name } | null }] newest first, and ?year=YYYY limits myRounds, friends, bowStyles and bowClasses
+///    to that year's championship; location.canSetVenue for Admins and the Owner. It can't be placed, deleted or made private.)
 /// Only finished, not-deleted rounds count. A private location's page is only for the archer who named it (3.2.31: and the
 /// Owner), and has no friends or all-archer sections. Friends' rounds open with GET /api/friends/{id}/rounds/{roundId}.
 /// </summary>
@@ -32,7 +35,9 @@ public static class LocationPageEndpoints
 {
     private sealed record MapRow(Guid LocationId, string Name, decimal Latitude, decimal Longitude, bool IsPrivate, int MyRounds, int Rounds, bool OthersPrivate, string? CreatedBy);
 
-    private sealed record Loc(Guid LocationId, string Name, decimal? Latitude, decimal? Longitude, bool IsPrivate, Guid? CreatedById, string? CreatedBy);
+    private sealed record Loc(Guid LocationId, string Name, decimal? Latitude, decimal? Longitude, bool IsPrivate, Guid? CreatedById, string? CreatedBy,
+        string? Championship = null);
+    private sealed record YearRow(short Year, int Rounds);
 
     public sealed record RoundRow(Guid RoundId, Guid ArcherId, DateTime ShootDate, short TargetCount, string ArcherClass,
         string AgeGroup, string BowStyle, int TotalPoints, string RoundType, int AnimalCount = 0, int PredatorPrey = 0, int Fans = 0,
@@ -100,7 +105,7 @@ public static class LocationPageEndpoints
         });
     }
 
-    private static async Task<IResult> Page(Guid locationId, ClaimsPrincipal user, Db db, CancellationToken ct)
+    private static async Task<IResult> Page(Guid locationId, int? year, ClaimsPrincipal user, Db db, CancellationToken ct)
     {
         var me = user.ArcherId();
         await using var conn = await db.OpenAsync(ct);
@@ -108,19 +113,23 @@ public static class LocationPageEndpoints
         // A merged id goes to the location kept.
         if (await LocationEndpoints.CurrentAsync(conn, locationId, null, ct) is not { } current) return NotFound();
         var loc = await conn.QuerySingleAsync<Loc>(new CommandDefinition(
-            "SELECT l.LocationId, l.Name, l.Latitude, l.Longitude, l.IsPrivate, l.CreatedById, a.Username AS CreatedBy FROM dbo.ShootLocation l LEFT JOIN dbo.Archer a ON a.ArcherId = l.CreatedById WHERE l.LocationId = @id;",
+            "SELECT l.LocationId, l.Name, l.Latitude, l.Longitude, l.IsPrivate, l.CreatedById, a.Username AS CreatedBy, l.Championship FROM dbo.ShootLocation l LEFT JOIN dbo.Archer a ON a.ArcherId = l.CreatedById WHERE l.LocationId = @id;",
             new { id = current.LocationId }, cancellationToken: ct));
         var mine = loc.CreatedById == me;
         // 3.2.31: the Owner can open anyone's private location (to look after location data); nobody else can.
         if (loc.IsPrivate && !mine && !user.IsOwner()) return NotFound();
+        // 3.2.42 (Pete): a championship's page can be for one year's championship (other locations ignore ?year).
+        var champ = loc.Championship is not null;
+        if (!champ) year = null;
 
         var myRounds = await conn.QueryAsync<RoundRow>(new CommandDefinition($"""
             SELECT r.RoundId, r.ArcherId, CAST(r.ShootDate AS datetime2(3)) AS ShootDate, r.TargetCount, r.ArcherClass, r.AgeGroup,
                    r.BowStyle, r.TotalPoints, r.RoundType, {RoundShape.ColumnsSql}
             FROM dbo.Round r
             WHERE r.LocationId = @id AND r.ArcherId = @me AND Status = 'COMPLETED' AND IsDeleted = 0
+              AND (@year IS NULL OR YEAR(r.ShootDate) = @year)
             ORDER BY r.ShootDate DESC, r.ClientCreatedUtc DESC;
-            """, new { id = loc.LocationId, me }, cancellationToken: ct));
+            """, new { id = loc.LocationId, me, year }, cancellationToken: ct));
 
         // Averages are also given as a whole 36- and 40-target round, from the per-animal average, so predator/prey
         // and fans don't push them up and rounds of different lengths compare fairly.
@@ -137,7 +146,8 @@ public static class LocationPageEndpoints
                 done AS (
                     SELECT r.RoundId, r.ArcherId, r.RoundType, {RoundShape.StatsPointsSql("r")} AS TotalPoints   -- 3.1: less fun shots
                     FROM dbo.Round r JOIN fr ON fr.FriendId = r.ArcherId
-                    WHERE r.LocationId = @id AND r.Status = 'COMPLETED' AND r.IsDeleted = 0),
+                    WHERE r.LocationId = @id AND r.Status = 'COMPLETED' AND r.IsDeleted = 0
+                      AND (@year IS NULL OR YEAR(r.ShootDate) = @year)),
                 an AS (
                     SELECT d.ArcherId, d.RoundType, SUM(x.Animals) AS Animals
                     FROM done d CROSS APPLY ({AnimalsPerRoundSql}) x
@@ -149,14 +159,15 @@ public static class LocationPageEndpoints
                 LEFT JOIN an ON an.ArcherId = d.ArcherId AND an.RoundType = d.RoundType
                 GROUP BY a.ArcherId, a.Username, d.RoundType
                 ORDER BY d.RoundType, MAX(d.TotalPoints) DESC, a.Username;
-                """, new { id = loc.LocationId, me }, cancellationToken: ct))).ToList();
+                """, new { id = loc.LocationId, me, year }, cancellationToken: ct))).ToList();
             var friendRounds = (await conn.QueryAsync<RoundRow>(new CommandDefinition($"""
                 SELECT r.RoundId, r.ArcherId, CAST(r.ShootDate AS datetime2(3)) AS ShootDate, r.TargetCount, r.ArcherClass,
                        r.AgeGroup, r.BowStyle, r.TotalPoints, r.RoundType, {RoundShape.ColumnsSql}
                 FROM dbo.Round r JOIN dbo.vFriend f ON f.FriendId = r.ArcherId AND f.ArcherId = @me
                 WHERE r.LocationId = @id AND r.Status = 'COMPLETED' AND r.IsDeleted = 0
+                  AND (@year IS NULL OR YEAR(r.ShootDate) = @year)
                 ORDER BY r.ShootDate DESC, r.ClientCreatedUtc DESC;
-                """, new { id = loc.LocationId, me }, cancellationToken: ct))).ToLookup(r => r.ArcherId);
+                """, new { id = loc.LocationId, me, year }, cancellationToken: ct))).ToLookup(r => r.ArcherId);
             friends = friendRows.Select(f => new
             {
                 f.ArcherId, f.Username, f.RoundType, f.Rounds, f.BestTotal,
@@ -170,7 +181,8 @@ public static class LocationPageEndpoints
             var bowRows = await conn.QueryAsync<BowRow>(new CommandDefinition($"""
                 WITH done AS (
                     SELECT RoundId, ArcherId, RoundType, BowStyle, {RoundShape.StatsPointsSql("d")} AS TotalPoints FROM dbo.Round d
-                    WHERE LocationId = @id AND Status = 'COMPLETED' AND IsDeleted = 0),
+                    WHERE LocationId = @id AND Status = 'COMPLETED' AND IsDeleted = 0
+                      AND (@year IS NULL OR YEAR(ShootDate) = @year)),
                 an AS (
                     SELECT d.RoundType, d.BowStyle, SUM(x.Animals) AS Animals
                     FROM done d CROSS APPLY ({AnimalsPerRoundSql}) x
@@ -181,7 +193,7 @@ public static class LocationPageEndpoints
                 FROM done d LEFT JOIN an ON an.BowStyle = d.BowStyle AND an.RoundType = d.RoundType
                 GROUP BY d.RoundType, d.BowStyle
                 ORDER BY d.RoundType, COUNT(*) DESC, d.BowStyle;
-                """, new { id = loc.LocationId }, cancellationToken: ct));
+                """, new { id = loc.LocationId, year }, cancellationToken: ct));
             bowStyles = bowRows.Select(b => new
             {
                 b.RoundType, b.BowStyle, b.Archers, b.Rounds, b.BestTotal,
@@ -195,7 +207,8 @@ public static class LocationPageEndpoints
             var classRows = await conn.QueryAsync<BowClassRow>(new CommandDefinition($"""
                 WITH done AS (
                     SELECT RoundId, ArcherId, RoundType, BowStyle, ArcherClass, AgeGroup, {RoundShape.StatsPointsSql("d")} AS TotalPoints FROM dbo.Round d
-                    WHERE LocationId = @id AND Status = 'COMPLETED' AND IsDeleted = 0),
+                    WHERE LocationId = @id AND Status = 'COMPLETED' AND IsDeleted = 0
+                      AND (@year IS NULL OR YEAR(ShootDate) = @year)),
                 an AS (
                     SELECT d.RoundType, d.BowStyle, d.ArcherClass, d.AgeGroup, SUM(x.Animals) AS Animals
                     FROM done d CROSS APPLY ({AnimalsPerRoundSql}) x
@@ -207,7 +220,7 @@ public static class LocationPageEndpoints
                     AND an.ArcherClass = d.ArcherClass AND an.AgeGroup = d.AgeGroup
                 GROUP BY d.RoundType, d.BowStyle, d.ArcherClass, d.AgeGroup
                 ORDER BY d.RoundType, COUNT(*) DESC, d.BowStyle;
-                """, new { id = loc.LocationId }, cancellationToken: ct));
+                """, new { id = loc.LocationId, year }, cancellationToken: ct));
             bowClasses = classRows.Select(b => new
             {
                 b.RoundType, b.BowStyle, archerClass = b.ArcherClass.Trim(), b.AgeGroup, b.Archers, b.Rounds, b.BestTotal,
@@ -233,23 +246,44 @@ public static class LocationPageEndpoints
             ? await LocationEndpoints.SuggestedMergesAsync(conn, loc.LocationId, me, ct)
             : new List<LocationEndpoints.SimilarMatch>();
 
+        // 3.2.42 (Pete): a championship – its years (with rounds or a venue set), newest first, and each year's venue.
+        object? years = null;
+        if (champ)
+        {
+            var counts = (await conn.QueryAsync<YearRow>(new CommandDefinition("""
+                SELECT CAST(YEAR(ShootDate) AS smallint) AS [Year], COUNT(*) AS Rounds FROM dbo.Round
+                WHERE LocationId = @id AND Status = 'COMPLETED' AND IsDeleted = 0
+                GROUP BY YEAR(ShootDate);
+                """, new { id = loc.LocationId }, cancellationToken: ct))).ToDictionary(y => (int)y.Year, y => y.Rounds);
+            var venues = (await FieldArcheryApi.Stats.ChampionshipEndpoints.VenuesAsync(conn, loc.Championship, ct)).ToDictionary(v => v.Year);
+            years = counts.Keys.Union(venues.Keys).OrderByDescending(y => y).Select(y => new
+            {
+                year = y,
+                rounds = counts.GetValueOrDefault(y),
+                venue = venues.TryGetValue(y, out var v) ? new { locationId = v.LocationId, name = v.Name } : null,
+            }).ToList();
+        }
+
         return Results.Ok(new
         {
             location = new
             {
                 loc.LocationId, loc.Name, latitude = (double?)loc.Latitude, longitude = (double?)loc.Longitude, loc.IsPrivate,
-                // API 3.0: a name-only location can be put on the map by its creator or an Admin.
-                canPlace = loc.Latitude is null && (mine || user.IsAdmin()),
+                championship = loc.Championship,   // 3.2.42
+                years,
+                canSetVenue = champ && user.IsAdmin(),
+                // API 3.0: a name-only location can be put on the map by its creator or an Admin (3.2.42: not a championship).
+                canPlace = loc.Latitude is null && !champ && (mine || user.IsAdmin()),
                 // API 3.2.14: Admins and the Owner can move a location that's on the map.
                 canMove = loc.Latitude is not null && user.IsAdmin() && (!loc.IsPrivate || mine || user.IsOwner()),   // 3.2.38: Owner, anyone's private
-                canChangePrivacy = mine,
+                canChangePrivacy = mine && !champ,
                 // 3.2.32: you named this private location, so you can merge it into a similar public one.
                 canMergeIntoPublic = mine && loc.IsPrivate,
                 similarPublic,
                 // API 3.2.16: the archer who named it, or the Owner, can delete it; roundsHere (everyone's, not deleted)
                 // is for the warning.
                 // 3.2.31: someone else's private location is view-only for the Owner on its page.
-                canDelete = mine || user.IsOwner(),   // 3.2.38 (Pete): the Owner can delete anyone's private location too
+                canDelete = (mine || user.IsOwner()) && !champ,   // 3.2.38 (Pete): the Owner can delete anyone's private location too
                 othersPrivate = loc.IsPrivate && !mine,
                 // 3.2.37 (Pete): whose it is, for the Owner looking at someone else's private location.
                 // 3.2.41 (Pete): and who named a public location, for Admins and the Owner.

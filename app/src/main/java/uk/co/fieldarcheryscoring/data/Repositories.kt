@@ -600,6 +600,7 @@ private fun RoundEntity.toDomain(targets: List<TargetEntity>, animals: List<Anim
             },
             name = locationName,
             pending = PendingPlaceJson.decode(pendingLocation),
+            id = locationId,
         ),
         targets = targets.map { t ->
             TargetScore(

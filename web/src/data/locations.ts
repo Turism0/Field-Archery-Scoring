@@ -25,6 +25,45 @@ export async function refreshPlaceCache() {
   if (!(await getAccount())) return
   const list = await knownLocations()
   if (await getAccount()) await setKv('placeCache', list.map(toKnown))
+  // 3.2.42 (Pete): the championship locations and where each year's was held, for scorecards with no signal.
+  await saveChampionships(list)
+  try { await refreshVenues() } catch { /* older server: no venues yet */ }
+}
+
+// ---- 3.2.42 (Pete): championships – NFAS Nationals and NFAS 3D Championships, a new venue every year ----
+// kv 'champs': { locations: { [locationId]: 'NATIONALS' | '3DS' }, venues: ChampVenue[] }. Nothing in it is private.
+
+export interface ChampVenue { champs: string; year: number; locationId: string | null; name: string }
+export interface Championships { locations: Record<string, string>; venues: ChampVenue[] }
+export const getChampionships = async (): Promise<Championships> =>
+  (await getKv<Championships>('champs')) ?? { locations: {}, venues: [] }
+export const champsName = (c: string) => (c === '3DS' ? 'NFAS 3D Championships' : 'NFAS Nationals')
+
+async function saveChampionships(list: MapLocation[]) {
+  const locations = Object.fromEntries(list.filter(l => l.championship).map(l => [l.id, l.championship!]))
+  await setKv('champs', { ...(await getChampionships()), locations })
+}
+
+export async function refreshVenues() {
+  const j = await authed(t => request('GET', '/api/championships/venues', undefined, t))
+  const venues: ChampVenue[] = (j.venues ?? []).map((v: any) => ({ champs: v.champs, year: v.year, locationId: v.locationId ?? null, name: v.name }))
+  await setKv('champs', { ...(await getChampionships()), venues })
+}
+
+/** Admins and the Owner: where [year]'s championship was held – a shoot location (locationId) or a name; null clears it. */
+export async function setVenue(champs: string, year: number, venue: { locationId: string } | { name: string } | null) {
+  if (venue) await authed(t => request('PUT', `/api/championships/venues/${champs}/${year}`, venue, t))
+  else await authed(t => request('DELETE', `/api/championships/venues/${champs}/${year}`, undefined, t))
+  await refreshVenues()
+}
+
+/** For a round at a championship: "NFAS Nationals 2025 · held at X" (the year from its date); null for other locations. */
+export function champLine(c: Championships | undefined, locationId: string | null | undefined, name: string | null | undefined, shootDate: string): string | null {
+  const champs = locationId ? c?.locations[locationId] : undefined
+  if (!champs) return null
+  const year = Number(shootDate.slice(0, 4))
+  const v = c!.venues.find(x => x.champs === champs && x.year === year)
+  return `${name ?? champsName(champs)} ${year} · ${v ? `held at ${v.name}` : 'venue not set yet'}`
 }
 
 /** Known locations, and this device's copy refreshed from them; with no signal, the copy. cached: it's the copy. */
@@ -124,6 +163,8 @@ export interface MapLocation {
   checkSimilar?: boolean
   /** 3.2.37 (Pete): with othersPrivate, the username of the archer who named it (the Owner looking). */
   createdBy?: string | null
+  /** 3.2.42 (Pete): NATIONALS or 3DS – a championship: no map pin ever, a new venue each year (the year from the round's date). */
+  championship?: string | null
 }
 /** A location on the map (it has a pin). */
 export type PinnedLocation = MapLocation & { latitude: number; longitude: number }
@@ -316,7 +357,8 @@ export async function nameAt(roundId: string, name: string, lat: number, lon: nu
 // ---- map and location pages (straight from the server) ----
 
 const toMap = (l: any): MapLocation => ({ id: l.locationId, name: l.name, latitude: l.latitude ?? null, longitude: l.longitude ?? null,
-  isPrivate: !!l.isPrivate, myRounds: l.myRounds ?? 0, rounds: l.rounds ?? 0, othersPrivate: !!l.othersPrivate, checkSimilar: !!l.checkSimilar, createdBy: l.createdBy ?? null })
+  isPrivate: !!l.isPrivate, myRounds: l.myRounds ?? 0, rounds: l.rounds ?? 0, othersPrivate: !!l.othersPrivate, checkSimilar: !!l.checkSimilar, createdBy: l.createdBy ?? null,
+  championship: l.championship ?? null })
 
 /** The locations on the map (with a pin). */
 export async function mapLocations(): Promise<PinnedLocation[]> {
@@ -340,9 +382,9 @@ export async function knownLocations(): Promise<MapLocation[]> {
   return [...pinned.filter(l => !l.othersPrivate), ...named].sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }))
 }
 
-/** "Name (private)", "Name (no map pin)" for a pick list. */
+/** "Name (private)", "Name (no map pin)", "Name (championship)" for a pick list. */
 export const knownLabel = (l: MapLocation) =>
-  l.name + [l.isPrivate ? 'private' : null, hasPin(l) ? null : 'no map pin'].filter(Boolean).map(x => ` (${x})`).join('')
+  l.name + [l.isPrivate ? 'private' : null, l.championship ? 'championship' : hasPin(l) ? null : 'no map pin'].filter(Boolean).map(x => ` (${x})`).join('')
 
 export interface LocationFriend {
   archerId: string; username: string; roundType: string; rounds: number; bestTotal: number | null
@@ -353,7 +395,9 @@ export interface BowStyleStats {
   averagePerAnimal: number | null; average36: number | null; average40: number | null
   archerClass: ArcherClass | null; ageGroup: AgeGroup | null
 }
-export interface LocationPage { location: MapLocation & { canPlace: boolean; canMove: boolean; canDelete: boolean; roundsHere: number; canChangePrivacy: boolean; canMergeIntoPublic: boolean; similarPublic: PlaceMatch[]; otherArchers: number; otherRounds: number }; myRounds: RoundSummary[]; friends: LocationFriend[]; bowStyles: BowStyleStats[]; bowClasses: BowStyleStats[] }
+/** 3.2.42: one year of a championship – everyone's finished rounds there that year, and where it was held. */
+export interface ChampYear { year: number; rounds: number; venue: { locationId: string | null; name: string } | null }
+export interface LocationPage { location: MapLocation & { canPlace: boolean; canMove: boolean; canDelete: boolean; roundsHere: number; canChangePrivacy: boolean; canMergeIntoPublic: boolean; similarPublic: PlaceMatch[]; otherArchers: number; otherRounds: number; years: ChampYear[]; canSetVenue: boolean }; myRounds: RoundSummary[]; friends: LocationFriend[]; bowStyles: BowStyleStats[]; bowClasses: BowStyleStats[] }
 
 const summary = (r: any): RoundSummary => ({
   roundId: r.roundId, shootDate: String(r.shootDate).slice(0, 10), targetCount: r.targetCount, classLine: classLineOf(r),
@@ -365,13 +409,16 @@ const bowStats = (b: any, withClass: boolean): BowStyleStats => ({
   archerClass: withClass ? (b.archerClass === 'L' ? 'LADIES' : 'GENTS') : null, ageGroup: withClass ? b.ageGroup ?? null : null,
 })
 
-export async function locationPage(id: string): Promise<LocationPage> {
-  const j = await authed(t => request('GET', `/api/locations/${id}/page`, undefined, t))
+/** [year] (3.2.42): a championship's page for that year's championship only. */
+export async function locationPage(id: string, year?: number | null): Promise<LocationPage> {
+  const j = await authed(t => request('GET', `/api/locations/${id}/page${year ? `?year=${year}` : ''}`, undefined, t))
   return {
     location: { ...toMap(j.location), canPlace: !!j.location.canPlace, canMove: !!j.location.canMove, canDelete: !!j.location.canDelete, roundsHere: j.location.roundsHere ?? 0, canChangePrivacy: !!j.location.canChangePrivacy,
       canMergeIntoPublic: !!j.location.canMergeIntoPublic,
       similarPublic: (j.location.similarPublic ?? []).map(matchFrom),
-      otherArchers: j.location.otherArchers ?? 0, otherRounds: j.location.otherRounds ?? 0 },
+      otherArchers: j.location.otherArchers ?? 0, otherRounds: j.location.otherRounds ?? 0,
+      years: (j.location.years ?? []).map((y: any) => ({ year: y.year, rounds: y.rounds ?? 0, venue: y.venue ? { locationId: y.venue.locationId ?? null, name: y.venue.name } : null })),
+      canSetVenue: !!j.location.canSetVenue },
     myRounds: (j.myRounds ?? []).map(summary),
     friends: (j.friends ?? []).map((f: any) => ({
       archerId: f.archerId, username: f.username, roundType: f.roundType ?? 'BIG_GAME', rounds: f.rounds, bestTotal: f.bestTotal ?? null,
