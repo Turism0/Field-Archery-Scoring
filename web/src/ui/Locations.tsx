@@ -186,7 +186,7 @@ function PrivateSwitch({ value, onChange }: { value: boolean; onChange: (v: bool
  * name-only location on the map; with [move] (3.2.14, Admins) moving one that's already on it. Name-only locations are
  * listed under the map. 3.2.14: your own position shows as a blue dot (when the browser allows it), with a button to go to it.
  */
-export function LocationMap({ pick, place, move = false }: { pick?: string; place?: string; move?: boolean }) {
+export function LocationMap({ pick, place, move = false, venue }: { pick?: string; place?: string; move?: boolean; venue?: string }) {
   // null when signed out, undefined while it's still being read (2.7.05: getAccount gives undefined when signed out,
   // so the "Sign in" card never showed and a signed-out browser got an empty map box).
   const account = useData(async () => (await getAccount()) ?? null)
@@ -194,6 +194,11 @@ export function LocationMap({ pick, place, move = false }: { pick?: string; plac
   const allNamed = useData(async () => (account ? loc.namedLocations().catch(() => []) : []), [account?.token])
   const named = allNamed?.filter(l => !l.championship)
   const champLocs = allNamed?.filter(l => l.championship) ?? []
+  // 3.2.45 (Pete): championship venue pins ("NFAS Nationals 2026"); [venue] "NATIONALS:2026" moves that one's pin.
+  const [venueChamps, venueYearText] = venue?.split(':') ?? []
+  const venueYear = Number(venueYearText) || null
+  const venueTitle = venue && venueYear ? `${loc.champsName(venueChamps)} ${venueYear}` : null
+  const pins = useData(async () => (account && !pick ? loc.venuePins().catch(() => []) : []), [account?.token])
   const placing1 = place ? (move ? (data.state === 'ready' ? data.value?.find(l => l.id === place) : undefined) : named?.find(l => l.id === place)) : undefined
   const meRef = useRef<{ go: () => void } | null>(null)
   const [haveMe, setHaveMe] = useState(false)
@@ -206,7 +211,7 @@ export function LocationMap({ pick, place, move = false }: { pick?: string; plac
   const [busy, setBusy] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   const tapRef = useRef<(lat: number, lon: number) => void>()
-  tapRef.current = (lat, lon) => { if (pick || placing || place) { setNewAt({ lat, lon }); setName(''); setTaken(null) } }
+  tapRef.current = (lat, lon) => { if (pick || placing || place || venueTitle) { setNewAt({ lat, lon }); setName(''); setTaken(null) } }
 
   useEffect(() => {
     if (data.state !== 'ready' || !data.value || !box.current) return
@@ -233,7 +238,22 @@ export function LocationMap({ pick, place, move = false }: { pick?: string; plac
       div.append(btn)
       m.bindPopup(div)
     }
-    if (list.length) map.fitBounds(L.latLngBounds(list.map(l => [l.latitude, l.longitude] as [number, number])).pad(0.2), { maxZoom: 13 })
+    // 3.2.45: championship venues, in their own colour; opens that year on the championship's page.
+    for (const v of pins ?? []) {
+      const m = L.circleMarker([v.latitude, v.longitude], { radius: 9, color: '#fff', weight: 2, fillColor: VENUE, fillOpacity: 1 }).addTo(map)
+      const div = document.createElement('div')
+      const b = document.createElement('b'); b.textContent = v.title; div.append(b)
+      const p = document.createElement('div'); p.textContent = v.venueName ? `Championship venue: ${v.venueName}` : 'Championship venue, not named yet'; div.append(p)
+      const btn = document.createElement('button'); btn.className = 'tonal'; btn.style.marginTop = '6px'
+      btn.textContent = `${v.year} scorecards and stats`
+      btn.onclick = () => go(`/location/${v.id}?year=${v.year}`)
+      div.append(btn)
+      m.bindPopup(div)
+    }
+    const all: [number, number][] = [...list.map(l => [l.latitude, l.longitude] as [number, number]), ...(pins ?? []).map(v => [v.latitude, v.longitude] as [number, number])]
+    const moving = venueTitle ? pins?.find(v => v.champs === venueChamps && v.year === venueYear) : undefined
+    if (moving) map.setView([moving.latitude, moving.longitude], 15)
+    else if (all.length) map.fitBounds(L.latLngBounds(all).pad(0.2), { maxZoom: 13 })
     else map.setView([52.8, -1.5], 6)
     map.on('click', (e: L.LeafletMouseEvent) => tapRef.current?.(e.latlng.lat, e.latlng.lng))
     // 3.2.14 (Pete): where you are, as a blue dot with how accurate it is. Only shown on this page; never sent anywhere.
@@ -250,7 +270,7 @@ export function LocationMap({ pick, place, move = false }: { pick?: string; plac
     }
     meRef.current = { go: () => { if (me) map.setView(me.getLatLng(), Math.max(map.getZoom(), 14)) } }
     return () => { if (watch != null) navigator.geolocation.clearWatch(watch); meRef.current = null; setHaveMe(false); map.remove() }
-  }, [data.state === 'ready' ? data.value : null])
+  }, [data.state === 'ready' ? data.value : null, pins])
 
   /** check false (3.2.25): "It's a new place", not asking again about the ones offered. */
   async function save(check = true) {
@@ -258,7 +278,8 @@ export function LocationMap({ pick, place, move = false }: { pick?: string; plac
     setBusy(true)
     const skip = check ? [] : (similar ?? []).map(m => m.id)
     try {
-      if (place) { await loc.placeLocation(place, newAt.lat, newAt.lon, move); setNewAt(null); toast(`${placing1?.name ?? 'The location'} ${move ? 'has moved' : 'is on the map'}.`); back() }
+      if (venueTitle) { await loc.moveVenuePin(venueChamps, venueYear!, newAt.lat, newAt.lon); setNewAt(null); toast(`${venueTitle}'s pin has moved.`); back() }
+      else if (place) { await loc.placeLocation(place, newAt.lat, newAt.lon, move); setNewAt(null); toast(`${placing1?.name ?? 'The location'} ${move ? 'has moved' : 'is on the map'}.`); back() }
       else if (pick) { await loc.nameAt(pick, name, newAt.lat, newAt.lon, priv, check, skip); setNewAt(null); setSimilar(null); back() }
       else { await loc.createLocation(name, newAt.lat, newAt.lon, priv, check, skip); setNewAt(null); setSimilar(null); setPlacing(false); toast('Location added.'); retry() }
     } catch (e) {
@@ -272,15 +293,16 @@ export function LocationMap({ pick, place, move = false }: { pick?: string; plac
   const list = data.state === 'ready' ? data.value ?? [] : []
   return (
     <>
-      <Bar title={place ? (move ? 'Move it on the map' : 'Put it on the map') : pick ? 'Choose the shoot location' : 'Shoot locations'}>
-        {!pick && !place && !placing && data.state === 'ready' && <button class="tonal" onClick={() => setPlacing(true)}>＋ New</button>}
+      <Bar title={venueTitle ? 'Move the venue pin' : place ? (move ? 'Move it on the map' : 'Put it on the map') : pick ? 'Choose the shoot location' : 'Shoot locations'}>
+        {!pick && !place && !venueTitle && !placing && data.state === 'ready' && <button class="tonal" onClick={() => setPlacing(true)}>＋ New</button>}
       </Bar>
       <main>
+        {venueTitle && <div class="banner">Tap the map where {venueTitle} really is.</div>}
         {place && <div class="banner">Tap the map where {placing1?.name ?? 'the shoot'} {move ? 'really ' : ''}is.</div>}
         {pick && <div class="banner">Tap a pin, then "Use this location". Or tap the map where the shoot is to name a new location.</div>}
         {placing && <div class="banner row between" style="flex-direction:row">Tap the map where the new location is.<button onClick={() => setPlacing(false)}>Cancel</button></div>}
         {/* 3.2.33 (Pete): your private locations with a similar public one (the Locations badge). */}
-        {!pick && !place && !placing && (() => {
+        {!pick && !place && !venueTitle && !placing && (() => {
           const toCheck = [...list, ...(named ?? [])].filter(l => l.checkSimilar)
           return toCheck.length > 0 && <div class="banner col" style="align-items:stretch">
             <span>{toCheck.length === 1 ? 'Your private location has a similar public one:' : `${toCheck.length} of your private locations have a similar public one:`}</span>
@@ -293,7 +315,8 @@ export function LocationMap({ pick, place, move = false }: { pick?: string; plac
           <div class="row sub"><span class="legend" style="background:var(--primary)" /> Shot here ({list.filter(l => l.myRounds > 0 && !l.isPrivate).length})
             <span class="legend" style="background:#8a8a8a" /> Not yet ({list.filter(l => !l.myRounds && !l.isPrivate).length})
             {list.some(l => l.isPrivate && !l.othersPrivate) && <><span class="legend" style={`background:${MY_PRIVATE}`} /> Your private ({list.filter(l => l.isPrivate && !l.othersPrivate).length})</>}
-            {!pick && list.some(l => l.othersPrivate) && <><span class="legend" style={`background:${OTHERS_PRIVATE}`} /> Others' private ({list.filter(l => l.othersPrivate).length})</>}</div>
+            {!pick && list.some(l => l.othersPrivate) && <><span class="legend" style={`background:${OTHERS_PRIVATE}`} /> Others' private ({list.filter(l => l.othersPrivate).length})</>}
+            {!!pins?.length && <><span class="legend" style={`background:${VENUE}`} /> Championship venues ({pins.length})</>}</div>
           {/* 3.2.42 (Pete): the championships have no fixed place: offered on their own when choosing for a round, never in "No map pin". */}
           {!place && pick && !!champLocs.length && <>
             <h3 class="section">Championships</h3>
@@ -301,7 +324,7 @@ export function LocationMap({ pick, place, move = false }: { pick?: string; plac
             {champLocs.map(l => <button class="row between plain" onClick={async () => { await loc.setLocation(pick, l.id, l.name); back() }}>
               <span>{l.name}</span><span class="sub">{l.myRounds > 0 ? `You: ${l.myRounds}` : 'Not shot'} · everyone: {l.rounds}</span></button>)}
           </>}
-          {!place && !!named?.length && <>
+          {!place && !venueTitle && !!named?.length && <>
             <h3 class="section">No map pin ({named.length})</h3>
             <div class="sub">Shoots known by name only.{pick ? ' Tap one to use it for this round.' : ''}</div>
             {named.map(l => <button class="row between plain" onClick={async () => {
@@ -311,13 +334,17 @@ export function LocationMap({ pick, place, move = false }: { pick?: string; plac
           </>}
         </>}</Loading>
       </main>
+      <Dialog open={!!newAt && !!venueTitle} title="Move it here?" onClose={() => setNewAt(null)}
+        actions={<><button onClick={() => setNewAt(null)}>Cancel</button><button disabled={busy} onClick={() => save()}>Move it here</button></>}>
+        <div>Move the pin for <b>{venueTitle}</b> to the point you tapped?</div>
+      </Dialog>
       <Dialog open={!!newAt && !!place} title={move ? 'Move it here?' : 'Put it on the map'} onClose={() => setNewAt(null)}
         actions={<><button onClick={() => setNewAt(null)}>Cancel</button><button disabled={busy} onClick={() => save()}>{move ? 'Move it here' : 'Put it here'}</button></>}>
         <div>{move
           ? <>Move <b>{placing1?.name ?? 'this location'}</b> to the point you tapped? Phones scoring there from now on are matched to the new place; rounds already there keep it.</>
           : <>Put <b>{placing1?.name ?? 'this location'}</b> at the point you tapped? From then on it's on the map and phones scoring there are matched to it. An Admin can move it later.</>}</div>
       </Dialog>
-      <Dialog open={!!newAt && !place} title="New shoot location" onClose={() => { setNewAt(null); setSimilar(null) }}
+      <Dialog open={!!newAt && !place && !venueTitle} title="New shoot location" onClose={() => { setNewAt(null); setSimilar(null) }}
         actions={<><button onClick={() => { setNewAt(null); setSimilar(null) }}>Cancel</button>
           {similar?.length ? <button disabled={busy || name.trim().length < 2} onClick={() => save(false)}>It's a new place</button>
             : <button disabled={busy || name.trim().length < 2} onClick={() => save()}>Save</button>}</>}>
@@ -342,9 +369,10 @@ const CLASS_ORDER = (c: { archerClass: ArcherClass; ageGroup: AgeGroup }) =>
   ['ADULT', 'JUNIOR', 'CUB'].indexOf(c.ageGroup) * 2 + (c.archerClass === 'LADIES' ? 1 : 0)
 
 /** A location: your scorecards, friends' here, and everyone's stats by bow style (with a class filter). */
-export function LocationPageScreen({ id }: { id: string }) {
+export function LocationPageScreen({ id, startYear = null }: { id: string; startYear?: number | null }) {
   const model = useData(getModel)
-  const [year, setYear] = useState<number | null>(null)   // 3.2.42: a championship's year (null: all years)
+  // 3.2.42: a championship's year (null: all years). 3.2.45: a venue pin on the map opens its year.
+  const [year, setYear] = useState<number | null>(startYear)
   const [data, retry] = useLoad(() => loc.locationPage(id, year), [id, year])
   const [classKey, setClassKey] = useState('')
   const [open, setOpen] = useState<Record<string, boolean>>({})
@@ -562,6 +590,8 @@ function BowStyleTable({ rows, model }: { rows: loc.BowStyleStats[]; model: Hand
 const OTHERS_PRIVATE = '#7b4fa0'
 /** 3.2.39 (Pete): your own private locations (amber). */
 const MY_PRIVATE = '#e09b2d'
+/** 3.2.45 (Pete): a championship year's venue (red). */
+const VENUE = '#c62828'
 
 
 /**
@@ -589,15 +619,18 @@ function ChampionshipCard({ page, year, onYear, onChanged }: { page: loc.Locatio
       setEdit(null); onChanged()
     } catch (e) { toast(errorText(e)) } finally { setBusy(false) }
   }
-  return <Card title="Championship" sub="Held somewhere different each year, so it isn't on the map. A round here is that year's championship (from its date).">
+  return <Card title="Championship" sub="Held somewhere different each year. A round here is that year's championship (from its date). The first archer to start a round here in a year puts that year's venue on the map where they are; they can move it.">
     {years.length > 0 && <div class="chips">
       <button class={`chip ${year == null ? 'on' : ''}`} onClick={() => onYear(null)}>All years</button>
       {years.map(y => <button class={`chip ${year === y.year ? 'on' : ''}`} onClick={() => onYear(y.year)}>{y.year}</button>)}
     </div>}
     {shown.map(y => <div class="row between">
-      <span>{y.year}: {y.venue ? <>held at {y.venue.locationId ? <a href={`#/location/${y.venue.locationId}`}>{y.venue.name}</a> : y.venue.name}</> : 'venue not set yet'}
+      <span>{y.year}: {y.venue?.name ? <>held at {y.venue.locationId ? <a href={`#/location/${y.venue.locationId}`}>{y.venue.name}</a> : y.venue.name}{y.venue.hasPin ? ' (on the map)' : ''}</>
+          : y.venue?.hasPin ? 'venue on the map, not named yet' : 'venue not set yet'}
         <div class="sub">{y.rounds} round{y.rounds === 1 ? '' : 's'} here</div></span>
-      {page.location.canSetVenue && <button onClick={() => setEdit({ year: String(y.year), name: y.venue?.name ?? '', venueId: y.venue?.locationId ?? null, fixedYear: true })}>{y.venue ? 'Change' : 'Set venue'}</button>}
+      {/* 3.2.45 (Pete): whoever put the venue on the map (and Admins) can move it. */}
+      {y.venue?.canMovePin && <button onClick={() => go(`/map?venue=${page.location.championship}:${y.year}`)}>Move pin</button>}
+      {page.location.canSetVenue && <button onClick={() => setEdit({ year: String(y.year), name: y.venue?.name ?? '', venueId: y.venue?.locationId ?? null, fixedYear: true })}>{y.venue?.name ? 'Change' : 'Set venue'}</button>}
     </div>)}
     {year != null && !shown.length && <p>No rounds here in {year}.</p>}
     {page.location.canSetVenue && <button style="align-self:flex-start" onClick={() => setEdit({ year: '', name: '', venueId: null, fixedYear: false })}>Set another year's venue (Admin)</button>}

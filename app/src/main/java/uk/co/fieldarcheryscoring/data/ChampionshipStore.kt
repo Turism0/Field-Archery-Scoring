@@ -11,8 +11,15 @@ import org.json.JSONObject
 import java.io.File
 import java.time.LocalDate
 
-/** Where one year's championship was held (3.2.42): a shoot location ([locationId]) or just a [name]. */
-data class ChampVenue(val champs: String, val year: Int, val locationId: String?, val name: String)
+/**
+ * Where one year's championship was held (3.2.42): a shoot location ([locationId]) or just a [name]. 3.2.45 (Pete): its
+ * map pin ([latitude] / [longitude], from the GPS of the first archer to start a round there when nothing was set);
+ * [named] false when it's only a pin so far; [canMovePin] for whoever placed it, Admins and the Owner.
+ */
+data class ChampVenue(
+    val champs: String, val year: Int, val locationId: String?, val name: String,
+    val named: Boolean = true, val latitude: Double? = null, val longitude: Double? = null, val canMovePin: Boolean = false,
+)
 
 /**
  * 3.2.42 (Pete): the championship locations (NFAS Nationals and NFAS 3D Championships: no map pin, a new venue every
@@ -36,7 +43,11 @@ data class Championships(
         val champs = champsOf(locationId) ?: return null
         val year = shootDate?.year ?: return name
         val venue = venue(champs, year)
-        return "${name ?: champsName(champs)} $year · " + (venue?.let { "held at ${it.name}" } ?: "venue not set yet")
+        return "${name ?: champsName(champs)} $year · " + when {
+            venue == null -> "venue not set yet"
+            !venue.named -> "venue on the map, not named yet"
+            else -> "held at ${venue.name}"
+        }
     }
 
     companion object {
@@ -57,7 +68,9 @@ class ChampionshipStore(context: Context) {
                 o.put("locations", JSONObject().apply { c.locations.forEach { (id, ch) -> put(id, ch) } })
                 o.put("venues", JSONArray().apply {
                     c.venues.forEach { v ->
-                        put(JSONObject().put("champs", v.champs).put("year", v.year).put("locationId", v.locationId ?: JSONObject.NULL).put("name", v.name))
+                        put(JSONObject().put("champs", v.champs).put("year", v.year).put("locationId", v.locationId ?: JSONObject.NULL).put("name", v.name)
+                            .put("named", v.named).put("latitude", v.latitude ?: JSONObject.NULL).put("longitude", v.longitude ?: JSONObject.NULL)
+                            .put("canMovePin", v.canMovePin))
                     }
                 })
                 file.writeText(o.toString())
@@ -70,6 +83,10 @@ class ChampionshipStore(context: Context) {
         replace(_state.value.copy(locations = named.mapNotNull { o ->
             o.optString("championship").takeIf { it.isNotBlank() && it != "null" }?.let { o.getString("locationId") to it }
         }.toMap()))
+
+    /** 3.2.45: one venue changed (a pin placed or moved). */
+    suspend fun putVenue(v: ChampVenue) =
+        replace(_state.value.copy(venues = _state.value.venues.filterNot { it.champs == v.champs && it.year == v.year } + v))
 
     /** GET /api/championships/venues. */
     suspend fun setVenues(json: JSONObject) = replace(_state.value.copy(venues = parseVenues(json)))
@@ -89,12 +106,19 @@ class ChampionshipStore(context: Context) {
     }.getOrDefault(Championships())
 
     companion object {
+        /** 3.2.45: one venue as the API sends it (in a pin's response). */
+        fun parseVenue(v: JSONObject): ChampVenue = parseVenues(JSONObject().put("venues", JSONArray().put(v))).single()
+
         fun parseVenues(o: JSONObject): List<ChampVenue> {
             val arr = o.optJSONArray("venues") ?: return emptyList()
             return (0 until arr.length()).map { i ->
                 val v = arr.getJSONObject(i)
                 ChampVenue(v.getString("champs"), v.getInt("year"),
-                    v.optString("locationId").takeIf { !v.isNull("locationId") && it.isNotBlank() }, v.getString("name"))
+                    v.optString("locationId").takeIf { !v.isNull("locationId") && it.isNotBlank() }, v.optString("name"),
+                    named = v.optBoolean("named", true),
+                    latitude = if (v.isNull("latitude") || !v.has("latitude")) null else v.getDouble("latitude"),
+                    longitude = if (v.isNull("longitude") || !v.has("longitude")) null else v.getDouble("longitude"),
+                    canMovePin = v.optBoolean("canMovePin"))
             }
         }
     }

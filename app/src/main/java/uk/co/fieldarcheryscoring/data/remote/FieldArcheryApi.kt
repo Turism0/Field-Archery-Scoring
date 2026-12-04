@@ -357,6 +357,14 @@ class FieldArcheryApi(
     suspend fun clearChampionshipVenue(token: String, champs: String, year: Int): JSONObject =
         request("DELETE", "/api/championships/venues/$champs/$year", body = null, token = token)
 
+    /** 3.2.45: the GPS position becomes the venue's pin if nothing's set for that year → { placed, venue }. */
+    suspend fun placeChampionshipPin(token: String, champs: String, year: Int, lat: Double, lon: Double): JSONObject =
+        request("POST", "/api/championships/venues/$champs/$year/pin", JSONObject().put("latitude", lat).put("longitude", lon), token)
+
+    /** 3.2.45: moves a venue's pin (whoever placed it, Admins and the Owner) → the venue. */
+    suspend fun moveChampionshipPin(token: String, champs: String, year: Int, lat: Double, lon: Double): JSONObject =
+        request("PUT", "/api/championships/venues/$champs/$year/pin", JSONObject().put("latitude", lat).put("longitude", lon), token)
+
     suspend fun requestHandicapFetch(token: String): JSONObject = request("POST", "/api/admin/handicap/fetch", JSONObject(), token)
 
     suspend fun activateHandicapModel(token: String, modelId: Int): JSONObject =

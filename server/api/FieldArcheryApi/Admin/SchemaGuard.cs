@@ -11,8 +11,8 @@ namespace FieldArcheryApi.Admin;
 public static class SchemaGuard
 {
     /// <summary>The schema version this API needs, and the script that brings the database up to it.</summary>
-    public const int Required = 17;
-    public const string RequiredScript = "021_championship_locations.sql";
+    public const int Required = 18;
+    public const string RequiredScript = "022_champ_venue_pin.sql";
 
     private static int? _found;
     private static DateTime _checkedUtc = DateTime.MinValue;

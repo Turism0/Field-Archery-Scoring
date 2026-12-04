@@ -4,6 +4,15 @@ Android app for scoring field archery rounds (Big Game and Woodsman). Works full
 
 **Stack:** Kotlin, Jetpack Compose (Material 3), Room (SQLite), Navigation Compose, WorkManager, osmdroid (OpenStreetMap). minSdk 26, targetSdk 36, compileSdk 36. AGP 9.5.2 (built-in Kotlin 2.4), Gradle 9.6, KSP 2.3, Room 2.8.
 
+## Version 3.2.45
+
+- **3.2.45 (API, app and web app; SQL 022, schema 18 – run it BEFORE publishing the API): championship venues on the map (Pete).**
+  - Starting a round at NFAS Nationals or NFAS 3D Championships with a GPS position puts that year's venue on the map where you are, if nothing at all is set for that year yet (no name, location or pin). Only the first archer's position counts; with no signal it's skipped.
+  - Whoever placed the pin, Admins and the Owner can move it: **Move pin** on the championship's page for that year opens the map; tap where it really is.
+  - Venue pins are on the main map in their own colour (red) as e.g. "NFAS Nationals 2026"; tapping one opens that year on the championship's page. They aren't offered when choosing a location for a round (the championships are in their own list).
+  - A venue that's only a pin reads "venue on the map, not named yet"; Admins can still name it or link it to a shoot location, and the pin stays.
+  - API: POST /api/championships/venues/{champs}/{year}/pin (only places when nothing's set) and PUT …/pin (moves it); venues now carry named, latitude, longitude and canMovePin. SQL 022 adds ChampVenue.PinLatitude / PinLongitude / PinById / PinUtc and lets VenueName be empty. Test-Locations checks it.
+
 ## Version 3.2.44
 
 - **3.2.44 (app and web app; no SQL, nothing changed in the API apart from its version): choosing a location on the new round screen (Pete).**

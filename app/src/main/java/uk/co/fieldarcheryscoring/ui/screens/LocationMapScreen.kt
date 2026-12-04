@@ -113,7 +113,14 @@ fun LocationMapScreen(
     onPlaced: () -> Unit = {},
     /** 3.2.14: place mode moves a location that's already on the map (Admins and the Owner). */
     move: Boolean = false,
+    /** 3.2.45 (Pete): move a championship year's venue pin (NATIONALS or 3DS, and the year) where the archer taps. */
+    venueChamps: String? = null,
+    venueYear: Int? = null,
 ) {
+    val movingVenue = venueChamps != null && venueYear != null
+    val venueTitle = if (movingVenue) "${uk.co.fieldarcheryscoring.data.Championships.champsName(venueChamps!!)} $venueYear" else null
+    /** Putting something where the archer taps: a name-only location, a location being moved, or a venue pin. */
+    val placingOne = placeId != null || movingVenue
     val signedIn by vm.signedIn.collectAsStateWithLifecycle()
     val locations by vm.locations.collectAsStateWithLifecycle()
     val taken by vm.taken.collectAsStateWithLifecycle()
@@ -144,7 +151,7 @@ fun LocationMapScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (placeId != null) (if (move) "Move it on the map" else "Put it on the map") else if (pickMode) "Choose the shoot location" else "Shoot locations") },
+                title = { Text(if (movingVenue) "Move the venue pin" else if (placeId != null) (if (move) "Move it on the map" else "Put it on the map") else if (pickMode) "Choose the shoot location" else "Shoot locations") },
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
                 },
@@ -152,7 +159,7 @@ fun LocationMapScreen(
         },
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
-            if (!pickMode && placeId == null && signedIn && !placing && locations is Load.Ready) {
+            if (!pickMode && !placingOne && signedIn && !placing && locations is Load.Ready) {
                 ExtendedFloatingActionButton(
                     onClick = { placing = true },
                     icon = { Icon(Icons.Filled.Add, contentDescription = null) },
@@ -184,18 +191,19 @@ fun LocationMapScreen(
                     }
                     is Load.Ready -> {
                         LocationMap(
-                            // 3.2.31: others' private locations (Owner only) can't be picked for a round.
-                            if (pickMode) l.value.filter { !it.othersPrivate } else l.value, onOpenLocation, pickMode,
-                            onMapTap = if ((pickMode && roundId != null) || placing || placeId != null) { lat, lon -> newAt = lat to lon } else null,
+                            // 3.2.31: others' private locations (Owner only) can't be picked for a round. 3.2.45: nor
+                            // championship venue pins (the championships are offered in their own list).
+                            if (pickMode) l.value.filter { !it.othersPrivate && it.venueYear == null } else l.value, onOpenLocation, pickMode,
+                            onMapTap = if ((pickMode && roundId != null) || placing || placingOne) { lat, lon -> newAt = lat to lon } else null,
                         )
-                        if (placeId != null) {
+                        if (placingOne) {
                             Surface(
                                 Modifier.align(Alignment.TopCenter).padding(12.dp),
                                 shape = MaterialTheme.shapes.medium,
                                 color = MaterialTheme.colorScheme.secondaryContainer,
                                 shadowElevation = 2.dp,
                             ) {
-                                Text("Tap the map where ${placeName ?: "the shoot"} ${if (move) "really " else ""}is.", style = MaterialTheme.typography.bodySmall,
+                                Text("Tap the map where ${venueTitle ?: placeName ?: "the shoot"} ${if (move || movingVenue) "really " else ""}is.", style = MaterialTheme.typography.bodySmall,
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
                             }
                         } else if ((named.isNotEmpty() || champLocations.isNotEmpty()) && !placing) {
@@ -207,14 +215,15 @@ fun LocationMapScreen(
                         }
                         Legend(
                             Modifier.align(Alignment.BottomStart).padding(12.dp),
-                            shot = l.value.count { it.myRounds > 0 && !it.isPrivate },
-                            total = l.value.count { !it.isPrivate },
+                            shot = l.value.count { it.myRounds > 0 && !it.isPrivate && it.venueYear == null },
+                            total = l.value.count { !it.isPrivate && it.venueYear == null },
+                            venues = if (pickMode) 0 else l.value.count { it.venueYear != null },
                             myPrivate = l.value.count { it.isPrivate && !it.othersPrivate },   // 3.2.39
                             othersPrivate = if (pickMode) 0 else l.value.count { it.othersPrivate },
                         )
                         // 3.2.33 (Pete): your private locations that have a similar public one (the Locations tile badge).
                         val toCheck = (l.value + named).filter { it.checkSimilar }.distinctBy { it.id }
-                        if (toCheck.isNotEmpty() && !pickMode && !placing && placeId == null) {
+                        if (toCheck.isNotEmpty() && !pickMode && !placing && !placingOne) {
                             Surface(
                                 Modifier.align(Alignment.TopCenter).padding(12.dp),
                                 shape = MaterialTheme.shapes.medium,
@@ -322,7 +331,19 @@ fun LocationMapScreen(
     }
 
     val point = newAt
-    if (point != null && placeId != null) {
+    if (point != null && movingVenue) {
+        AlertDialog(
+            onDismissRequest = { newAt = null },
+            title = { Text("Move it here?") },
+            text = { Text("Move the pin for $venueTitle to the point you tapped?") },
+            confirmButton = {
+                TextButton(onClick = { vm.moveVenuePin(venueChamps!!, venueYear!!, point.first, point.second) { newAt = null; onPlaced() } }) {
+                    Text("Move it here")
+                }
+            },
+            dismissButton = { TextButton(onClick = { newAt = null }) { Text("Cancel") } },
+        )
+    } else if (point != null && placeId != null) {
         AlertDialog(
             onDismissRequest = { newAt = null },
             title = { Text(if (move) "Move it here?" else "Put it on the map") },
@@ -448,6 +469,7 @@ private fun LocationMap(
     val otherColour = Color(0xFF8A8A8A).toArgb()
     val othersPrivateColour = OthersPrivateColour.toArgb()
     val myPrivateColour = MyPrivateColour.toArgb()
+    val venueColour = VenueColour.toArgb()   // 3.2.45
     val fitted = remember { booleanArrayOf(false) }   // zoom to the pins once, not on every update
     val mapView = remember {
         MapView(context).apply {
@@ -533,6 +555,7 @@ private fun LocationMap(
                     position = GeoPoint(lat, lon)
                     setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
                     icon = tinted(icon, when {
+                        loc.venueYear != null -> venueColour   // 3.2.45: a championship year's venue
                         loc.othersPrivate -> othersPrivateColour
                         loc.isPrivate -> myPrivateColour   // 3.2.39 (Pete): your own private locations in their own colour
                         loc.myRounds > 0 -> shotColour
@@ -543,13 +566,13 @@ private fun LocationMap(
                         loc.isPrivate -> " (private)"
                         else -> ""
                     }
-                    snippet = buildString {
+                    snippet = if (loc.venueYear != null) (loc.venueName?.let { "Championship venue: $it" } ?: "Championship venue, not named yet") else buildString {
                         append(if (loc.myRounds > 0) "You: ${loc.myRounds} round${if (loc.myRounds == 1) "" else "s"}" else "Not shot here yet")
                         if (!loc.isPrivate) append(" · everyone: ${loc.rounds}")
                         // 3.2.41 (Pete): Admins and the Owner see who named a public location (the server only sends it to them).
                         if (!loc.isPrivate) loc.createdBy?.let { append(" · named by $it") }
                     }
-                    subDescription = if (pickMode) "Tap here to use this location" else "Tap here for scorecards and stats"
+                    subDescription = if (pickMode) "Tap here to use this location" else if (loc.venueYear != null) "Tap here for ${loc.venueYear}'s scorecards and stats" else "Tap here for scorecards and stats"
                     setOnMarkerClickListener { m, _ ->
                         if (m.isInfoWindowShown) {
                             m.closeInfoWindow()
@@ -607,7 +630,7 @@ private fun tinted(pin: Drawable?, colour: Int): Drawable? =
     pin?.constantState?.newDrawable()?.mutate()?.let { d -> DrawableCompat.wrap(d).also { DrawableCompat.setTint(it, colour) } }
 
 @Composable
-private fun Legend(modifier: Modifier, shot: Int, total: Int, othersPrivate: Int = 0, myPrivate: Int = 0) {
+private fun Legend(modifier: Modifier, shot: Int, total: Int, othersPrivate: Int = 0, myPrivate: Int = 0, venues: Int = 0) {
     Surface(modifier = modifier, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             LegendRow(MaterialTheme.colorScheme.primary, "Shot here ($shot)")
@@ -615,6 +638,7 @@ private fun Legend(modifier: Modifier, shot: Int, total: Int, othersPrivate: Int
             if (myPrivate > 0) LegendRow(MyPrivateColour, "Your private ($myPrivate)")
             // 3.2.31 (Pete): the Owner sees other archers' private locations in their own colour.
             if (othersPrivate > 0) LegendRow(OthersPrivateColour, "Others' private ($othersPrivate)")
+            if (venues > 0) LegendRow(VenueColour, "Championship venues ($venues)")   // 3.2.45
             Text("© OpenStreetMap contributors", style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -633,3 +657,5 @@ private fun LegendRow(colour: Color, text: String) {
 private val OthersPrivateColour = Color(0xFF7B4FA0)
 /** 3.2.39 (Pete): your own private locations (amber). */
 private val MyPrivateColour = Color(0xFFE09B2D)
+/** 3.2.45 (Pete): a championship year's venue (red). */
+private val VenueColour = Color(0xFFC62828)

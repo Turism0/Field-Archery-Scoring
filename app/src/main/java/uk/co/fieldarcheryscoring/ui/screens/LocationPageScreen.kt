@@ -84,6 +84,8 @@ fun LocationPageScreen(
     onPlace: (id: String, name: String) -> Unit = { _, _ -> },
     /** 3.2.14: move it on the map (Admins and the Owner). */
     onMove: (id: String, name: String) -> Unit = { _, _ -> },
+    /** 3.2.45: move a championship year's venue pin. */
+    onMoveVenuePin: (champs: String, year: Int) -> Unit = { _, _ -> },
 ) {
     val page by vm.page.collectAsStateWithLifecycle()
     val handicap by vm.handicapModel.collectAsStateWithLifecycle()
@@ -269,6 +271,7 @@ fun LocationPageScreen(
                                 ChampionshipCard(
                                     years = data.location.years, year = champYear, canSetVenue = data.location.canSetVenue,
                                     onYear = vm::setYear,
+                                    onMovePin = { y -> data.location.championship?.let { onMoveVenuePin(it, y) } },
                                     onEditVenue = { y -> venueFor = ChampYearEdit(y?.year, y?.venueLocationId, y?.venueName) },
                                 )
                             }
@@ -579,12 +582,14 @@ private fun ChampionshipCard(
     year: Int?,
     canSetVenue: Boolean,
     onYear: (Int?) -> Unit,
+    onMovePin: (year: Int) -> Unit,
     onEditVenue: (uk.co.fieldarcheryscoring.data.ChampYear?) -> Unit,
 ) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Championship", style = MaterialTheme.typography.titleMedium)
-            Text("Held somewhere different each year, so it isn't on the map. A round here is that year's championship (from its date).",
+            Text("Held somewhere different each year. A round here is that year's championship (from its date). The first archer to " +
+                "start a round here in a year puts that year's venue on the map where they are; they can move it.",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (years.isNotEmpty()) {
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -598,10 +603,15 @@ private fun ChampionshipCard(
             shown.forEach { y ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("${y.year}: " + (y.venueName?.let { "held at $it" } ?: "venue not set yet"), style = MaterialTheme.typography.bodyLarge)
+                        Text("${y.year}: " + when {
+                            y.venueName != null -> "held at ${y.venueName}" + if (y.hasPin) " (on the map)" else ""
+                            y.hasPin -> "venue on the map, not named yet"
+                            else -> "venue not set yet"
+                        }, style = MaterialTheme.typography.bodyLarge)
                         Text("${y.rounds} round${if (y.rounds == 1) "" else "s"} here", style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    if (y.canMovePin) TextButton(onClick = { onMovePin(y.year) }) { Text("Move pin") }   // 3.2.45
                     if (canSetVenue) TextButton(onClick = { onEditVenue(y) }) { Text(if (y.venueName == null) "Set venue" else "Change") }
                 }
             }

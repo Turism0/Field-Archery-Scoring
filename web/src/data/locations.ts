@@ -33,7 +33,22 @@ export async function refreshPlaceCache() {
 // ---- 3.2.42 (Pete): championships – NFAS Nationals and NFAS 3D Championships, a new venue every year ----
 // kv 'champs': { locations: { [locationId]: 'NATIONALS' | '3DS' }, venues: ChampVenue[] }. Nothing in it is private.
 
-export interface ChampVenue { champs: string; year: number; locationId: string | null; name: string }
+/**
+ * 3.2.45 (Pete): a venue can have a map pin (latitude / longitude; from the GPS of the first archer to start a round
+ * there when nothing was set); named false when it's only a pin so far; canMovePin for whoever placed it and Admins.
+ */
+export interface ChampVenue {
+  champs: string; year: number; locationId: string | null; name: string
+  named?: boolean; latitude?: number | null; longitude?: number | null; canMovePin?: boolean
+}
+const venueFrom = (v: any): ChampVenue => ({
+  champs: v.champs, year: v.year, locationId: v.locationId ?? null, name: v.name,
+  named: v.named ?? true, latitude: v.latitude ?? null, longitude: v.longitude ?? null, canMovePin: !!v.canMovePin,
+})
+async function putVenue(v: ChampVenue) {
+  const c = await getChampionships()
+  await setKv('champs', { ...c, venues: [...c.venues.filter(x => !(x.champs === v.champs && x.year === v.year)), v] })
+}
 export interface Championships { locations: Record<string, string>; venues: ChampVenue[] }
 export const getChampionships = async (): Promise<Championships> =>
   (await getKv<Championships>('champs')) ?? { locations: {}, venues: [] }
@@ -46,7 +61,7 @@ async function saveChampionships(list: MapLocation[]) {
 
 export async function refreshVenues() {
   const j = await authed(t => request('GET', '/api/championships/venues', undefined, t))
-  const venues: ChampVenue[] = (j.venues ?? []).map((v: any) => ({ champs: v.champs, year: v.year, locationId: v.locationId ?? null, name: v.name }))
+  const venues: ChampVenue[] = (j.venues ?? []).map(venueFrom)
   await setKv('champs', { ...(await getChampionships()), venues })
 }
 
@@ -63,7 +78,33 @@ export function champLine(c: Championships | undefined, locationId: string | nul
   if (!champs) return null
   const year = Number(shootDate.slice(0, 4))
   const v = c!.venues.find(x => x.champs === champs && x.year === year)
-  return `${name ?? champsName(champs)} ${year} · ${v ? `held at ${v.name}` : 'venue not set yet'}`
+  return `${name ?? champsName(champs)} ${year} · ${!v ? 'venue not set yet' : v.named === false ? 'venue on the map, not named yet' : `held at ${v.name}`}`
+}
+
+/** 3.2.45: at a championship, where you are becomes that year's venue pin if nothing's set yet (no signal: not this time). */
+async function placeVenuePin(champs: string, year: number, fix: { lat: number; lon: number }) {
+  try {
+    const j = await authed(t => request('POST', `/api/championships/venues/${champs}/${year}/pin`, { latitude: fix.lat, longitude: fix.lon }, t))
+    if (j.venue) await putVenue(venueFrom(j.venue))
+  } catch { /* no signal or refused: the pin can be set another time */ }
+}
+
+/** 3.2.45: moves [year]'s venue pin (whoever placed it, Admins and the Owner). */
+export async function moveVenuePin(champs: string, year: number, lat: number, lon: number) {
+  const v = await authed(t => request('PUT', `/api/championships/venues/${champs}/${year}/pin`, { latitude: lat, longitude: lon }, t))
+  await putVenue(venueFrom(v))
+}
+
+/** 3.2.45 (Pete): the championship venues on the map ("NFAS Nationals 2026"), at the championship's id; this device's copy if offline. */
+export interface VenuePin { id: string; champs: string; year: number; title: string; venueName: string | null; latitude: number; longitude: number }
+export async function venuePins(): Promise<VenuePin[]> {
+  try { await refreshVenues() } catch { /* this device's copy */ }
+  const c = await getChampionships()
+  const idOf = Object.fromEntries(Object.entries(c.locations).map(([id, ch]) => [ch, id]))
+  return c.venues.filter(v => v.latitude != null && v.longitude != null && idOf[v.champs]).map(v => ({
+    id: idOf[v.champs], champs: v.champs, year: v.year, title: `${champsName(v.champs)} ${v.year}`,
+    venueName: v.named === false ? null : v.name, latitude: v.latitude!, longitude: v.longitude!,
+  }))
 }
 
 /** Known locations, and this device's copy refreshed from them; with no signal, the copy. cached: it's the copy. */
@@ -307,7 +348,13 @@ export async function applySetup(roundId: string, choice: { id: string; name: st
     await putRounds(all.map(x => ({ ...x, fixLat: fix.lat, fixLon: fix.lon })))
   }
   if (!choice) return
-  if ('id' in choice) { await setLocation(roundId, choice.id, choice.name); return }
+  if ('id' in choice) {
+    await setLocation(roundId, choice.id, choice.name)
+    // 3.2.45 (Pete): at a championship, your position becomes that year's venue pin if nothing's set yet.
+    const champs = (await getChampionships()).locations[choice.id]
+    if (champs && fix) await placeVenuePin(champs, Number(r.shootDate.slice(0, 4)), fix)
+    return
+  }
   try { await createFor(roundId, choice.pending, false) } catch (e) {
     if (e instanceof NameTaken) await setLocation(roundId, e.existing.id, e.existing.name)
     // Anything else: the round starts with no location; it can be set in Round details.
@@ -438,7 +485,7 @@ export interface BowStyleStats {
   archerClass: ArcherClass | null; ageGroup: AgeGroup | null
 }
 /** 3.2.42: one year of a championship – everyone's finished rounds there that year, and where it was held. */
-export interface ChampYear { year: number; rounds: number; venue: { locationId: string | null; name: string } | null }
+export interface ChampYear { year: number; rounds: number; venue: { locationId: string | null; name: string | null; hasPin: boolean; canMovePin: boolean } | null }
 export interface LocationPage { location: MapLocation & { canPlace: boolean; canMove: boolean; canDelete: boolean; roundsHere: number; canChangePrivacy: boolean; canMergeIntoPublic: boolean; similarPublic: PlaceMatch[]; otherArchers: number; otherRounds: number; years: ChampYear[]; canSetVenue: boolean }; myRounds: RoundSummary[]; friends: LocationFriend[]; bowStyles: BowStyleStats[]; bowClasses: BowStyleStats[] }
 
 const summary = (r: any): RoundSummary => ({
@@ -459,7 +506,10 @@ export async function locationPage(id: string, year?: number | null): Promise<Lo
       canMergeIntoPublic: !!j.location.canMergeIntoPublic,
       similarPublic: (j.location.similarPublic ?? []).map(matchFrom),
       otherArchers: j.location.otherArchers ?? 0, otherRounds: j.location.otherRounds ?? 0,
-      years: (j.location.years ?? []).map((y: any) => ({ year: y.year, rounds: y.rounds ?? 0, venue: y.venue ? { locationId: y.venue.locationId ?? null, name: y.venue.name } : null })),
+      years: (j.location.years ?? []).map((y: any) => ({ year: y.year, rounds: y.rounds ?? 0, venue: y.venue ? {
+        locationId: y.venue.locationId ?? null, name: y.venue.named === false ? null : y.venue.name,
+        hasPin: y.venue.latitude != null, canMovePin: !!y.venue.canMovePin,
+      } : null })),
       canSetVenue: !!j.location.canSetVenue },
     myRounds: (j.myRounds ?? []).map(summary),
     friends: (j.friends ?? []).map((f: any) => ({

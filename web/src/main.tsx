@@ -46,8 +46,8 @@ function Screen({ parts, q }: { parts: string[]; q: URLSearchParams }) {
     case 'friend': return <><FriendRounds id={parts[1]} name={q.get('name') ?? ''} /></>
     case 'friendcard': return <><FriendScorecard id={parts[1]} roundId={parts[2]} name={q.get('name') ?? ''} /></>
     case 'offer': return <><Offer roundId={parts[1]} /></>
-    case 'map': return <><LocationMap pick={q.get('pick') ?? undefined} place={q.get('place') ?? undefined} move={q.get('move') === '1'} /></>
-    case 'location': return <><LocationPageScreen id={parts[1]} /></>
+    case 'map': return <><LocationMap pick={q.get('pick') ?? undefined} place={q.get('place') ?? undefined} move={q.get('move') === '1'} venue={q.get('venue') ?? undefined} /></>
+    case 'location': return <><LocationPageScreen id={parts[1]} startYear={Number(q.get('year')) || null} /></>
     case 'edit': return <><EditRound id={parts[1]} /></>
     case 'championships': return <><Handicaps /></>   // 3.2.35: now a tab under Handicaps
     case 'system': return <><SystemPage /></>

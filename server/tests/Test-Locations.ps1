@@ -189,6 +189,31 @@ try {
         $r = Call DELETE '/api/championships/venues/NATIONALS/1901' -Token $admin
         $r2 = Call GET '/api/championships/venues' -Token $A
         Expect "an Admin clears a venue" ($r.Status -eq 204 -and -not (@($r2.Body.venues) | Where-Object { $_.year -eq 1901 })) "($($r.Status))"
+
+        # 3.2.45: a venue's pin from an archer's GPS, only when nothing's set for that year (1902: a test year nobody uses).
+        $r = Call PUT '/api/championships/venues/NATIONALS/1901' @{ name = "zz_test Venue $tag" } -Token $admin
+        $r = Call POST '/api/championships/venues/NATIONALS/1901/pin' @{ latitude = $lat; longitude = $lon } -Token $A
+        Expect "no pin from GPS when the year's venue is already set" ($r.Status -eq 200 -and -not $r.Body.placed -and $null -eq $r.Body.venue.latitude) "($($r.Status) $($r.Body | ConvertTo-Json -Compress))"
+        Call DELETE '/api/championships/venues/NATIONALS/1901' -Token $admin | Out-Null
+        $r = Call POST '/api/championships/venues/NATIONALS/1902/pin' @{ latitude = $lat; longitude = $lon } -Token $A
+        Expect "an archer's GPS becomes the venue's pin" ($r.Status -eq 200 -and $r.Body.placed -and -not $r.Body.venue.named -and [math]::Abs($r.Body.venue.latitude - $lat) -lt 0.0001 -and $r.Body.venue.canMovePin) "($($r.Status) $($r.Body | ConvertTo-Json -Compress))"
+        $r = Call POST '/api/championships/venues/NATIONALS/1902/pin' @{ latitude = $lat + 1; longitude = $lon } -Token $A
+        Expect "...only the first one" ($r.Status -eq 200 -and -not $r.Body.placed -and [math]::Abs($r.Body.venue.latitude - $lat) -lt 0.0001) "($($r.Status))"
+        $r = Call PUT '/api/championships/venues/NATIONALS/1902/pin' @{ latitude = $lat + 0.01; longitude = $lon } -Token $A
+        Expect "whoever placed it moves it" ($r.Status -eq 200 -and [math]::Abs($r.Body.latitude - ($lat + 0.01)) -lt 0.0001) "($($r.Status) $($r.Body.message))"
+        $other = Call POST '/api/auth/register' @{ username = ($name + 'b'); password = 'Test-password-123'; deviceName = 'location tests' }
+        if ($other.Status -eq 201) {
+            $r = Call PUT '/api/championships/venues/NATIONALS/1902/pin' @{ latitude = $lat; longitude = $lon } -Token $other.Body.token
+            Expect "another archer can't move it" ($r.Status -eq 403) "($($r.Status))"
+            Call POST '/api/auth/logout' -Token $other.Body.token | Out-Null   # zz_test_: removed by 900_delete_test_accounts.sql
+        }
+        $r = Call PUT '/api/championships/venues/NATIONALS/1902/pin' @{ latitude = $lat; longitude = $lon } -Token $admin
+        Expect "an Admin moves it" ($r.Status -eq 200) "($($r.Status))"
+        $r = Call PUT '/api/championships/venues/NATIONALS/1902' @{ name = "zz_test Venue $tag" } -Token $admin
+        $r2 = Call GET '/api/championships/venues' -Token $A
+        $v = @($r2.Body.venues) | Where-Object { $_.champs -eq 'NATIONALS' -and $_.year -eq 1902 }
+        Expect "naming the venue keeps its pin" ($r.Status -eq 200 -and $v.named -and $null -ne $v.latitude) "($($v | ConvertTo-Json -Compress))"
+        Call DELETE '/api/championships/venues/NATIONALS/1902' -Token $admin | Out-Null
     }
 
     $r = Call PUT "/api/admin/locations/$L1" @{ name = "zz_test Renamed $tag" } -Token $admin

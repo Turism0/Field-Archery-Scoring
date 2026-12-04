@@ -33,6 +33,9 @@ data class MapLocation(
      * from the round's shoot date). Can't be placed, renamed, made private, merged or deleted.
      */
     val championship: String? = null,
+    /** 3.2.45: a championship year's venue pin on the map (its name, if it has one, in [venueName]); opens that year. */
+    val venueYear: Int? = null,
+    val venueName: String? = null,
     /** On a championship's page: its years (with rounds or a venue), newest first; [canSetVenue] for Admins and the Owner. */
     val years: List<ChampYear> = emptyList(),
     val canSetVenue: Boolean = false,
@@ -69,7 +72,11 @@ data class MapLocation(
 }
 
 /** One year of a championship (3.2.42): everyone's finished rounds there that year, and where it was held. */
-data class ChampYear(val year: Int, val rounds: Int, val venueLocationId: String?, val venueName: String?)
+/** 3.2.45: [venueName] null for a venue that's only a pin; [hasPin] / [canMovePin] for its map pin. */
+data class ChampYear(
+    val year: Int, val rounds: Int, val venueLocationId: String?, val venueName: String?,
+    val hasPin: Boolean = false, val canMovePin: Boolean = false, val hasVenue: Boolean = venueName != null || hasPin,
+)
 
 data class LocationFriend(
     val archerId: String,
@@ -246,6 +253,35 @@ class LocationPageRepository(
         changed()
     }
 
+    /** 3.2.45: moves [year]'s venue pin (whoever placed it, Admins and the Owner). */
+    suspend fun moveVenuePin(champs: String, year: Int, lat: Double, lon: Double) {
+        call { token ->
+            val v = api.moveChampionshipPin(token, champs, year, lat, lon)
+            championships?.putVenue(ChampionshipStore.parseVenue(v))
+        }
+        changed()
+    }
+
+    /**
+     * 3.2.45 (Pete): the championship venues on the map, as e.g. "NFAS Nationals 2026" at the championship's location id
+     * (opening its page for that year). Refreshed from the server when it can be; the phone's copy otherwise.
+     */
+    suspend fun venuePins(): List<MapLocation> {
+        val store = championships ?: return emptyList()
+        runCatching { call { token -> api.championshipVenues(token) } }.getOrNull()?.let { store.setVenues(it) }
+        val c = store.state.value
+        val idOf = c.locations.entries.associate { (id, champs) -> champs to id }
+        return c.venues.mapNotNull { v ->
+            val id = idOf[v.champs] ?: return@mapNotNull null
+            if (v.latitude == null || v.longitude == null) return@mapNotNull null
+            MapLocation(
+                id = id, name = "${Championships.champsName(v.champs)} ${v.year}", latitude = v.latitude, longitude = v.longitude,
+                isPrivate = false, myRounds = 0, rounds = 0, championship = v.champs,
+                venueYear = v.year, venueName = if (v.named) v.name else null,
+            )
+        }
+    }
+
     suspend fun clearVenue(champs: String, year: Int) {
         call { token ->
             api.clearChampionshipVenue(token, champs, year)
@@ -283,7 +319,10 @@ class LocationPageRepository(
                 years = location.optJSONArray("years")?.objects().orEmpty().map { y ->
                     val v = y.optJSONObject("venue")
                     ChampYear(y.getInt("year"), y.optInt("rounds"),
-                        v?.optString("locationId")?.takeIf { it.isNotBlank() && it != "null" }, v?.optString("name"))
+                        v?.optString("locationId")?.takeIf { it.isNotBlank() && it != "null" },
+                        v?.takeIf { it.optBoolean("named", true) }?.optString("name"),
+                        hasPin = v != null && v.has("latitude") && !v.isNull("latitude"),
+                        canMovePin = v?.optBoolean("canMovePin") == true)
                 },
             ),
             myRounds = json.getJSONArray("myRounds").objects().map { it.toRoundSummary() },

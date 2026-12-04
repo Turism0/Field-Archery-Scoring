@@ -80,7 +80,23 @@ fun FieldArcheryNavHost() {
                     vm = appViewModel { c, _ -> LocationMapViewModel(c.locationPageRepository, c.accountRepository) },
                     onBack = { nav.popBackStack() },
                     onProfile = { nav.navigate("account") },   // 3.2.40: its "Sign in" button
-                    onOpenLocation = { loc -> nav.navigate("location/${loc.id}") },
+                    // 3.2.45: a championship venue pin opens that year on the championship's page.
+                    onOpenLocation = { loc -> nav.navigate("location/${loc.id}" + (loc.venueYear?.let { "?champYear=$it" } ?: "")) },
+                )
+            }
+            // 3.2.45 (Pete): move a championship year's venue pin (whoever placed it, Admins and the Owner).
+            composable(
+                "moveVenue/{champs}/{year}",
+                arguments = listOf(navArgument("champs") { type = NavType.StringType }, navArgument("year") { type = NavType.IntType }),
+            ) { entry ->
+                LocationMapScreen(
+                    vm = appViewModel { c, _ -> LocationMapViewModel(c.locationPageRepository, c.accountRepository) },
+                    onBack = { nav.popBackStack() },
+                    onProfile = { nav.navigate("account") },
+                    onOpenLocation = {},
+                    venueChamps = entry.arguments?.getString("champs"),
+                    venueYear = entry.arguments?.getInt("year"),
+                    onPlaced = { nav.popBackStack() },
                 )
             }
             // Edit a round's details (date, targets, class, age group, bow style).
@@ -115,8 +131,11 @@ fun FieldArcheryNavHost() {
                 )
             }
             composable(
-                "location/{locationId}",
-                arguments = listOf(navArgument("locationId") { type = NavType.StringType }),
+                "location/{locationId}?champYear={champYear}",
+                arguments = listOf(
+                    navArgument("locationId") { type = NavType.StringType },
+                    navArgument("champYear") { type = NavType.IntType; defaultValue = 0 },   // 3.2.45: 0 = all years
+                ),
             ) {
                 LocationPageScreen(
                     vm = appViewModel { c, saved -> LocationPageViewModel(c.locationPageRepository, saved, c.handicapRepository) },
@@ -125,6 +144,7 @@ fun FieldArcheryNavHost() {
                     onOpenFriendRound = { f, r -> nav.navigate("friendCard/${f.archerId}/${f.username}/${r.roundId}") },
                     onPlace = { id, name -> nav.navigate("placeLocation/$id?name=${Uri.encode(name)}") },
                     onMove = { id, name -> nav.navigate("placeLocation/$id?name=${Uri.encode(name)}&move=true") },
+                    onMoveVenuePin = { champs, year -> nav.navigate("moveVenue/$champs/$year") },   // 3.2.45
                 )
             }
             // 3.0: put a name-only location on the map (from its page, or Admin → Shoot locations). 3.2.14: move=true moves

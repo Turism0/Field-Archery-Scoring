@@ -825,12 +825,26 @@ class LocationMapViewModel(
         }
     }
 
+    /** 3.2.45: moves a championship year's venue pin to the point tapped, then [onDone]. */
+    fun moveVenuePin(champs: String, year: Int, lat: Double, lon: Double, onDone: () -> Unit) {
+        viewModelScope.launch {
+            try {
+                repo.moveVenuePin(champs, year, lat, lon)
+                _message.value = "It's moved."
+                onDone()
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                _message.value = e.friendlyMessage()
+            }
+        }
+    }
+
     fun load() {
         viewModelScope.launch { runCatching { repo.named() }.onSuccess { _named.value = it } }
         viewModelScope.launch {
             if (_locations.value !is Load.Ready) _locations.value = Load.Loading
             _locations.value = try {
-                Load.Ready(repo.map())
+                Load.Ready(repo.map() + runCatching { repo.venuePins() }.getOrDefault(emptyList()))   // 3.2.45: championship venues
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 Load.Failed(e.friendlyMessage())
@@ -858,7 +872,7 @@ class LocationPageViewModel(private val repo: LocationPageRepository, saved: Sav
     val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
 
     // ---- 3.2.42 (Pete): a championship's page – one year's championship, or all years (null) ----
-    private val _year = MutableStateFlow<Int?>(saved.get<Int>("champYear"))
+    private val _year = MutableStateFlow<Int?>(saved.get<Int>("champYear")?.takeIf { it > 0 })   // 3.2.45: 0 from the map = all years
     val year: StateFlow<Int?> = _year.asStateFlow()
     private val savedState = saved
 

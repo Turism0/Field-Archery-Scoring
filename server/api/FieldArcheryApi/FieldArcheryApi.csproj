@@ -5,8 +5,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>FieldArcheryApi</RootNamespace>
-    <Version>3.2.44</Version>
-    <InformationalVersion>3.2.44</InformationalVersion>
+    <Version>3.2.45</Version>
+    <InformationalVersion>3.2.45</InformationalVersion>
   </PropertyGroup>
 
   <ItemGroup>

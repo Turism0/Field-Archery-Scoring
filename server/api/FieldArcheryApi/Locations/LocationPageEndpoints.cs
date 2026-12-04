@@ -260,7 +260,7 @@ public static class LocationPageEndpoints
             {
                 year = y,
                 rounds = counts.GetValueOrDefault(y),
-                venue = venues.TryGetValue(y, out var v) ? new { locationId = v.LocationId, name = v.Name } : null,
+                venue = venues.TryGetValue(y, out var v) ? v.Json(user) : null,   // 3.2.45: with its pin
             }).ToList();
         }
 

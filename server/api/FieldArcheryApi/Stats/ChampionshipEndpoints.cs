@@ -18,6 +18,14 @@ namespace FieldArcheryApi.Stats;
 ///   PUT    /api/championships/venues/{champs}/{year} { locationId } or { name } → the venue; Admins and the Owner
 ///          (a public shoot location, not a championship; or a name, 2–60 characters)
 ///   DELETE /api/championships/venues/{champs}/{year} → 204; Admins and the Owner
+/// 3.2.45 (Pete): a venue's map pin (SQL 022). An archer starting a round there sends their GPS position:
+///   POST   /api/championships/venues/{champs}/{year}/pin { latitude, longitude } → { placed, venue }: only placed when
+///          nothing at all is set for that year (any signed-in archer); otherwise placed = false and nothing changes
+///   PUT    /api/championships/venues/{champs}/{year}/pin { latitude, longitude } → the venue: moves the pin; whoever
+///          placed it, Admins and the Owner
+///   A venue in GET is { champs, year, locationId, name, named, latitude, longitude, canMovePin }: named false for a
+///   venue that's only a pin (name is then "(not named yet)" for older apps); latitude / longitude its pin (null: none).
+///   Setting the name or location keeps the pin.
 /// </summary>
 public static class ChampionshipEndpoints
 {
@@ -27,11 +35,24 @@ public static class ChampionshipEndpoints
         app.MapGet("/api/championships/venues", GetVenues).RequireAuthorization();
         app.MapPut("/api/championships/venues/{champs}/{year:int}", SetVenue).RequireAuthorization();
         app.MapDelete("/api/championships/venues/{champs}/{year:int}", ClearVenue).RequireAuthorization();
+        app.MapPost("/api/championships/venues/{champs}/{year:int}/pin", PlacePin).RequireAuthorization();   // 3.2.45
+        app.MapPut("/api/championships/venues/{champs}/{year:int}/pin", MovePin).RequireAuthorization();
     }
 
-    public sealed record Venue(string Champs, int Year, Guid? LocationId, string Name);
-    private sealed record VenueRow(string Champs, short Year, Guid? LocationId, string Name);
+    /// <summary>[Name] null: only a pin so far (3.2.45). [Latitude] / [Longitude]: the venue's own pin; [PinById] who placed it.</summary>
+    public sealed record Venue(string Champs, int Year, Guid? LocationId, string? Name, double? Latitude, double? Longitude, Guid? PinById)
+    {
+        public const string NotNamed = "(not named yet)";
+        public bool CanMovePin(ClaimsPrincipal user) => Latitude is not null && (user.IsAdmin() || (PinById is { } by && by == user.ArcherId()));
+        public object Json(ClaimsPrincipal user) => new
+        {
+            champs = Champs, year = Year, locationId = LocationId, name = Name ?? NotNamed, named = Name is not null,
+            latitude = Latitude, longitude = Longitude, canMovePin = CanMovePin(user),
+        };
+    }
+    private sealed record VenueRow(string Champs, short Year, Guid? LocationId, string? Name, decimal? PinLatitude, decimal? PinLongitude, Guid? PinById);
     public sealed record VenueRequest(Guid? LocationId, string? Name);
+    public sealed record PinRequest(double? Latitude, double? Longitude);
 
     /// <summary>
     /// The venues set ([champs] null: both championships). A venue that's a shoot location shows its current name and id
@@ -39,18 +60,61 @@ public static class ChampionshipEndpoints
     /// </summary>
     public static async Task<List<Venue>> VenuesAsync(SqlConnection conn, string? champs, CancellationToken ct) =>
         (await conn.QueryAsync<VenueRow>(new CommandDefinition("""
-            SELECT v.Champs, v.[Year], l.LocationId, COALESCE(l.Name, v.VenueName) AS Name
+            SELECT v.Champs, v.[Year], l.LocationId, COALESCE(l.Name, v.VenueName) AS Name, v.PinLatitude, v.PinLongitude, v.PinById
             FROM dbo.ChampVenue v
             LEFT JOIN dbo.ShootLocation l ON l.LocationId = v.VenueLocationId AND l.MergedIntoId IS NULL AND l.IsPrivate = 0
             WHERE @champs IS NULL OR v.Champs = @champs
             ORDER BY v.[Year] DESC, v.Champs DESC;
-            """, new { champs }, cancellationToken: ct))).Select(v => new Venue(v.Champs, v.Year, v.LocationId, v.Name)).ToList();
+            """, new { champs }, cancellationToken: ct))).Select(v => new Venue(v.Champs, v.Year, v.LocationId, v.Name,
+                (double?)v.PinLatitude, (double?)v.PinLongitude, v.PinById)).ToList();
 
-    private static async Task<IResult> GetVenues(Db db, CancellationToken ct)
+    private static async Task<IResult> GetVenues(ClaimsPrincipal user, Db db, CancellationToken ct)
     {
         await using var conn = await db.OpenAsync(ct);
         var venues = await VenuesAsync(conn, null, ct);
-        return Results.Ok(new { venues = venues.Select(v => new { champs = v.Champs, year = v.Year, locationId = v.LocationId, name = v.Name }) });
+        return Results.Ok(new { venues = venues.Select(v => v.Json(user)) });
+    }
+
+    private static IResult? PinProblem(string champs, int year, PinRequest req)
+    {
+        if (champs is not ("NATIONALS" or "3DS")) return Error(404, "no_such_championship", "That isn't a championship (NATIONALS or 3DS).");
+        if (year is < 1900 or > 2200) return Error(400, "invalid_year", "The year must be 1900 to 2200.");
+        if (req.Latitude is not (>= -90 and <= 90) || req.Longitude is not (>= -180 and <= 180))
+            return Error(400, "invalid_position", "Send a latitude and longitude.");
+        return null;
+    }
+
+    /// <summary>3.2.45: the GPS position of an archer starting a round there becomes the pin if nothing's set for that year.</summary>
+    private static async Task<IResult> PlacePin(string champs, int year, PinRequest req, ClaimsPrincipal user, Db db, CancellationToken ct)
+    {
+        champs = champs.ToUpperInvariant();
+        if (PinProblem(champs, year, req) is { } bad) return bad;
+        await using var conn = await db.OpenAsync(ct);
+        var placed = await conn.ExecuteAsync(new CommandDefinition("""
+            INSERT dbo.ChampVenue (Champs, [Year], VenueLocationId, VenueName, SetById, PinLatitude, PinLongitude, PinById, PinUtc)
+            SELECT @champs, @year, NULL, NULL, @by, @lat, @lon, @by, SYSUTCDATETIME()
+            WHERE NOT EXISTS (SELECT 1 FROM dbo.ChampVenue WITH (UPDLOCK, HOLDLOCK) WHERE Champs = @champs AND [Year] = @year);
+            """, new { champs, year, lat = Math.Round(req.Latitude!.Value, 5), lon = Math.Round(req.Longitude!.Value, 5), by = user.ArcherId() },
+            cancellationToken: ct)) > 0;
+        var venue = (await VenuesAsync(conn, champs, ct)).FirstOrDefault(v => v.Year == year);
+        return Results.Ok(new { placed, venue = venue?.Json(user) });
+    }
+
+    /// <summary>3.2.45: moves a venue's pin – whoever placed it, Admins and the Owner.</summary>
+    private static async Task<IResult> MovePin(string champs, int year, PinRequest req, ClaimsPrincipal user, Db db, CancellationToken ct)
+    {
+        champs = champs.ToUpperInvariant();
+        if (PinProblem(champs, year, req) is { } bad) return bad;
+        await using var conn = await db.OpenAsync(ct);
+        var venue = (await VenuesAsync(conn, champs, ct)).FirstOrDefault(v => v.Year == year);
+        if (venue?.Latitude is null) return Error(404, "no_pin", "That year's venue isn't on the map.");
+        if (!venue.CanMovePin(user)) return Error(403, "not_yours", "Only whoever put the venue on the map, or an Admin, can move it.");
+        await conn.ExecuteAsync(new CommandDefinition("""
+            UPDATE dbo.ChampVenue SET PinLatitude = @lat, PinLongitude = @lon, PinUtc = SYSUTCDATETIME()
+            WHERE Champs = @champs AND [Year] = @year;
+            """, new { champs, year, lat = Math.Round(req.Latitude!.Value, 5), lon = Math.Round(req.Longitude!.Value, 5) }, cancellationToken: ct));
+        venue = (await VenuesAsync(conn, champs, ct)).First(v => v.Year == year);
+        return Results.Ok(venue.Json(user));
     }
 
     private static IResult? VenueProblem(ClaimsPrincipal user, string champs, int year)

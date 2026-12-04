@@ -199,7 +199,20 @@ class LocationRepository(
     suspend fun applySetup(roundId: String, locationId: String?, name: String?, pending: PendingPlace?, fixLat: Double?, fixLon: Double?) {
         if (fixLat != null && fixLon != null) dao.setFixOnly(roundId, fixLat, fixLon)
         when {
-            locationId != null && name != null -> { dao.setLocation(roundId, locationId, name, now()); onChanged() }
+            locationId != null && name != null -> {
+                dao.setLocation(roundId, locationId, name, now()); onChanged()
+                // 3.2.45 (Pete): at a championship, where you are becomes that year's venue pin if nothing's set yet.
+                val champs = championships?.state?.value?.champsOf(locationId)
+                val year = dao.getRound(roundId)?.shootDate?.year
+                if (champs != null && year != null && fixLat != null && fixLon != null) {
+                    try {
+                        val json = call { token -> api.placeChampionshipPin(token, champs, year, fixLat, fixLon) }
+                        json.optJSONObject("venue")?.let { championships?.putVenue(ChampionshipStore.parseVenue(it)) }
+                    } catch (e: ApiException) {
+                        // No signal or refused: the venue's pin can be set another time.
+                    }
+                }
+            }
             pending != null -> try {
                 create(roundId, pending, check = false)
             } catch (e: NameTaken) {
