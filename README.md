@@ -4,6 +4,10 @@ Android app for scoring field archery rounds (Big Game and Woodsman). Works full
 
 **Stack:** Kotlin, Jetpack Compose (Material 3), Room (SQLite), Navigation Compose, WorkManager, osmdroid (OpenStreetMap). minSdk 26, targetSdk 36, compileSdk 36. AGP 9.5.2 (built-in Kotlin 2.4), Gradle 9.6, KSP 2.3, Room 2.8.
 
+## Version 3.2.47
+
+- **3.2.47 (API and web app only; the Android app stays 3.2.46; no SQL): championship venues fixed.** Since 3.2.45 the venues (`/api/championships/venues`) and the championships' pages failed with a server error, so no venue pins showed. The venues are now read by column name (a class rather than a record matched by constructor). If reading them ever fails again, the Owner gets the actual error in the reply.
+
 ## Version 3.2.46
 
 - **SQL 023 (data only, 5 Dec):** `023_champ_venue_history.sql` loads where each year's Nationals (1973–2022) and 3D Championships (1998–2026) were held, with map pins, from the NFAS magazines (run after 022; safe to run again; venues already set keep their name and only get a pin if they have none). Not loaded: years that didn't happen and the 2025/2026 Nationals (not known yet).

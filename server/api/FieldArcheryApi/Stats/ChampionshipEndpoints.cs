@@ -50,7 +50,17 @@ public static class ChampionshipEndpoints
             latitude = Latitude, longitude = Longitude, canMovePin = CanMovePin(user),
         };
     }
-    private sealed record VenueRow(string Champs, short Year, Guid? LocationId, string? Name, decimal? PinLatitude, decimal? PinLongitude, Guid? PinById);
+    /// <summary>3.2.47: a class Dapper fills by property name (not a record matched by constructor), so a column's type can differ slightly.</summary>
+    private sealed class VenueRow
+    {
+        public string Champs { get; set; } = "";
+        public int Year { get; set; }
+        public Guid? LocationId { get; set; }
+        public string? Name { get; set; }
+        public decimal? PinLatitude { get; set; }
+        public decimal? PinLongitude { get; set; }
+        public Guid? PinById { get; set; }
+    }
     public sealed record VenueRequest(Guid? LocationId, string? Name);
     public sealed record PinRequest(double? Latitude, double? Longitude);
 
@@ -70,9 +80,17 @@ public static class ChampionshipEndpoints
 
     private static async Task<IResult> GetVenues(ClaimsPrincipal user, Db db, CancellationToken ct)
     {
-        await using var conn = await db.OpenAsync(ct);
-        var venues = await VenuesAsync(conn, null, ct);
-        return Results.Ok(new { venues = venues.Select(v => v.Json(user)) });
+        try
+        {
+            await using var conn = await db.OpenAsync(ct);
+            var venues = await VenuesAsync(conn, null, ct);
+            return Results.Ok(new { venues = venues.Select(v => v.Json(user)).ToList() });
+        }
+        catch (Exception e) when (user.IsOwner() && e is not OperationCanceledException)
+        {
+            // 3.2.47: the Owner sees what went wrong (nothing in the server's logs).
+            return Error(500, "venues_failed", $"{e.GetType().Name}: {e.Message} {e.InnerException?.Message}");
+        }
     }
 
     private static IResult? PinProblem(string champs, int year, PinRequest req)
