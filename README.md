@@ -7,6 +7,7 @@ Android app for scoring field archery rounds (Big Game and Woodsman). Works full
 ## Version 3.2.47
 
 - **3.2.47 (API and web app only; the Android app stays 3.2.46; no SQL): championship venues fixed.** Since 3.2.45 the venues (`/api/championships/venues`) and the championships' pages failed with a server error, so no venue pins showed. The venues are now read by column name (a class rather than a record matched by constructor). If reading them ever fails again, the Owner gets the actual error in the reply.
+  - **SQL 024** (`024_champ_venue_collation.sql`, run it once): the real cause. 022 changed ChampVenue.VenueName's collation to the database default, which clashed with ShootLocation.Name when the venues were read. 024 sets it back to Latin1_General_100_CI_AS; 022 is fixed for new databases.
 
 ## Version 3.2.46
 

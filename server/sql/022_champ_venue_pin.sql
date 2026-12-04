@@ -34,7 +34,7 @@ ALTER TABLE dbo.ChampVenue ADD
 GO
 ALTER TABLE dbo.ChampVenue DROP CONSTRAINT CK_ChampVenue_Name;
 GO
-ALTER TABLE dbo.ChampVenue ALTER COLUMN VenueName NVARCHAR(60) NULL;
+ALTER TABLE dbo.ChampVenue ALTER COLUMN VenueName NVARCHAR(60) COLLATE Latin1_General_100_CI_AS NULL;   -- keep ShootLocation.Name's collation (024)
 GO
 ALTER TABLE dbo.ChampVenue ADD
     CONSTRAINT CK_ChampVenue_Name CHECK (VenueName IS NULL OR LEN(VenueName) BETWEEN 2 AND 60),
