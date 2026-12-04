@@ -132,6 +132,10 @@ fun LocationMapScreen(
     val named = allNamed.filter { it.championship == null }
     val champLocations = if (pickMode) allNamed.filter { it.championship != null } else emptyList()
     var showNamed by remember { mutableStateOf(false) }
+    // 3.2.46 (Pete): which pins show – shoot locations (on by default), and each championship's venues (off by default).
+    var showShoot by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
+    var showNationals by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var show3ds by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     /** 3.2.33: the list of your private locations with a similar public one, when there's more than one. */
     var showCheck by remember { mutableStateOf(false) }
     var newAt by remember { mutableStateOf<Pair<Double, Double>?>(null) }
@@ -190,12 +194,34 @@ fun LocationMapScreen(
                         }
                     }
                     is Load.Ready -> {
+                        val filtering = !pickMode && !placingOne && !placing
+                        // 3.2.31: others' private locations (Owner only) can't be picked for a round. 3.2.45: nor
+                        // championship venue pins (the championships are offered in their own list). 3.2.46: the filter.
+                        val shown = when {
+                            pickMode -> l.value.filter { !it.othersPrivate && it.venueYear == null }
+                            movingVenue -> l.value
+                            else -> l.value.filter {
+                                when {
+                                    it.venueYear == null -> showShoot
+                                    it.championship == "3DS" -> show3ds
+                                    else -> showNationals
+                                }
+                            }
+                        }
                         LocationMap(
-                            // 3.2.31: others' private locations (Owner only) can't be picked for a round. 3.2.45: nor
-                            // championship venue pins (the championships are offered in their own list).
-                            if (pickMode) l.value.filter { !it.othersPrivate && it.venueYear == null } else l.value, onOpenLocation, pickMode,
+                            shown, onOpenLocation, pickMode,
                             onMapTap = if ((pickMode && roundId != null) || placing || placingOne) { lat, lon -> newAt = lat to lon } else null,
                         )
+                        if (filtering) {
+                            androidx.compose.foundation.layout.Row(
+                                Modifier.align(Alignment.TopStart).padding(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                MapFilterChip("Shoot locations", showShoot) { showShoot = it }
+                                MapFilterChip("Nationals", showNationals) { showNationals = it }
+                                MapFilterChip("3Ds", show3ds) { show3ds = it }
+                            }
+                        }
                         if (placingOne) {
                             Surface(
                                 Modifier.align(Alignment.TopCenter).padding(12.dp),
@@ -215,17 +241,17 @@ fun LocationMapScreen(
                         }
                         Legend(
                             Modifier.align(Alignment.BottomStart).padding(12.dp),
-                            shot = l.value.count { it.myRounds > 0 && !it.isPrivate && it.venueYear == null },
-                            total = l.value.count { !it.isPrivate && it.venueYear == null },
-                            venues = if (pickMode) 0 else l.value.count { it.venueYear != null },
-                            myPrivate = l.value.count { it.isPrivate && !it.othersPrivate },   // 3.2.39
-                            othersPrivate = if (pickMode) 0 else l.value.count { it.othersPrivate },
+                            shot = shown.count { it.myRounds > 0 && !it.isPrivate && it.venueYear == null },
+                            total = shown.count { !it.isPrivate && it.venueYear == null },
+                            venues = shown.count { it.venueYear != null },
+                            myPrivate = shown.count { it.isPrivate && !it.othersPrivate },   // 3.2.39
+                            othersPrivate = shown.count { it.othersPrivate },
                         )
                         // 3.2.33 (Pete): your private locations that have a similar public one (the Locations tile badge).
                         val toCheck = (l.value + named).filter { it.checkSimilar }.distinctBy { it.id }
                         if (toCheck.isNotEmpty() && !pickMode && !placing && !placingOne) {
                             Surface(
-                                Modifier.align(Alignment.TopCenter).padding(12.dp),
+                                Modifier.align(Alignment.TopCenter).padding(12.dp).padding(top = 48.dp),   // 3.2.46: below the filter
                                 shape = MaterialTheme.shapes.medium,
                                 color = MaterialTheme.colorScheme.tertiaryContainer,
                                 shadowElevation = 2.dp,
@@ -633,8 +659,10 @@ private fun tinted(pin: Drawable?, colour: Int): Drawable? =
 private fun Legend(modifier: Modifier, shot: Int, total: Int, othersPrivate: Int = 0, myPrivate: Int = 0, venues: Int = 0) {
     Surface(modifier = modifier, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            LegendRow(MaterialTheme.colorScheme.primary, "Shot here ($shot)")
-            LegendRow(Color(0xFF8A8A8A), "Not yet (${total - shot})")
+            if (total > 0 || venues == 0) {   // 3.2.46: not when only championship venues are shown
+                LegendRow(MaterialTheme.colorScheme.primary, "Shot here ($shot)")
+                LegendRow(Color(0xFF8A8A8A), "Not yet (${total - shot})")
+            }
             if (myPrivate > 0) LegendRow(MyPrivateColour, "Your private ($myPrivate)")
             // 3.2.31 (Pete): the Owner sees other archers' private locations in their own colour.
             if (othersPrivate > 0) LegendRow(OthersPrivateColour, "Others' private ($othersPrivate)")
@@ -643,6 +671,18 @@ private fun Legend(modifier: Modifier, shot: Int, total: Int, othersPrivate: Int
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+}
+
+/** 3.2.46: one of the map's filters (shoot locations, Nationals, 3Ds). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MapFilterChip(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
+    androidx.compose.material3.FilterChip(
+        selected = on,
+        onClick = { onChange(!on) },
+        label = { Text(label) },
+        colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(containerColor = MaterialTheme.colorScheme.surface),
+    )
 }
 
 @Composable

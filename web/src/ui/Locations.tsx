@@ -199,6 +199,11 @@ export function LocationMap({ pick, place, move = false, venue }: { pick?: strin
   const venueYear = Number(venueYearText) || null
   const venueTitle = venue && venueYear ? `${loc.champsName(venueChamps)} ${venueYear}` : null
   const pins = useData(async () => (account && !pick ? loc.venuePins().catch(() => []) : []), [account?.token])
+  // 3.2.46 (Pete): which pins show – shoot locations (on by default) and each championship's venues (off by default).
+  const [show, setShow] = useState<Record<string, boolean>>({ shoot: true, NATIONALS: false, '3DS': false })
+  const filtering = !pick && !place && !venueTitle
+  const shownPins = (pins ?? []).filter(v => !filtering || show[v.champs])
+  const showShoot = !filtering || show.shoot
   const placing1 = place ? (move ? (data.state === 'ready' ? data.value?.find(l => l.id === place) : undefined) : named?.find(l => l.id === place)) : undefined
   const meRef = useRef<{ go: () => void } | null>(null)
   const [haveMe, setHaveMe] = useState(false)
@@ -216,7 +221,7 @@ export function LocationMap({ pick, place, move = false, venue }: { pick?: strin
   useEffect(() => {
     if (data.state !== 'ready' || !data.value || !box.current) return
     // 3.2.31: others' private locations (Owner only) can't be picked for a round.
-    const list = pick ? data.value.filter(l => !l.othersPrivate) : data.value
+    const list = pick ? data.value.filter(l => !l.othersPrivate) : showShoot ? data.value : []
     const map = L.map(box.current, { zoomControl: true })
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors' }).addTo(map)
     const style = getComputedStyle(document.documentElement)
@@ -239,7 +244,7 @@ export function LocationMap({ pick, place, move = false, venue }: { pick?: strin
       m.bindPopup(div)
     }
     // 3.2.45: championship venues, in their own colour; opens that year on the championship's page.
-    for (const v of pins ?? []) {
+    for (const v of shownPins) {
       const m = L.circleMarker([v.latitude, v.longitude], { radius: 9, color: '#fff', weight: 2, fillColor: VENUE, fillOpacity: 1 }).addTo(map)
       const div = document.createElement('div')
       const b = document.createElement('b'); b.textContent = v.title; div.append(b)
@@ -250,7 +255,7 @@ export function LocationMap({ pick, place, move = false, venue }: { pick?: strin
       div.append(btn)
       m.bindPopup(div)
     }
-    const all: [number, number][] = [...list.map(l => [l.latitude, l.longitude] as [number, number]), ...(pins ?? []).map(v => [v.latitude, v.longitude] as [number, number])]
+    const all: [number, number][] = [...list.map(l => [l.latitude, l.longitude] as [number, number]), ...shownPins.map(v => [v.latitude, v.longitude] as [number, number])]
     const moving = venueTitle ? pins?.find(v => v.champs === venueChamps && v.year === venueYear) : undefined
     if (moving) map.setView([moving.latitude, moving.longitude], 15)
     else if (all.length) map.fitBounds(L.latLngBounds(all).pad(0.2), { maxZoom: 13 })
@@ -270,7 +275,7 @@ export function LocationMap({ pick, place, move = false, venue }: { pick?: strin
     }
     meRef.current = { go: () => { if (me) map.setView(me.getLatLng(), Math.max(map.getZoom(), 14)) } }
     return () => { if (watch != null) navigator.geolocation.clearWatch(watch); meRef.current = null; setHaveMe(false); map.remove() }
-  }, [data.state === 'ready' ? data.value : null, pins])
+  }, [data.state === 'ready' ? data.value : null, pins, show.shoot, show.NATIONALS, show['3DS']])
 
   /** check false (3.2.25): "It's a new place", not asking again about the ones offered. */
   async function save(check = true) {
@@ -290,7 +295,7 @@ export function LocationMap({ pick, place, move = false, venue }: { pick?: strin
   }
 
   if (account === null) return <><Bar title="Shoot locations" /><main><Card title="Sign in to see shoot locations"><button class="filled" onClick={() => go('/account')}>Sign in</button></Card></main></>
-  const list = data.state === 'ready' ? data.value ?? [] : []
+  const list = data.state === 'ready' && showShoot ? data.value ?? [] : []
   return (
     <>
       <Bar title={venueTitle ? 'Move the venue pin' : place ? (move ? 'Move it on the map' : 'Put it on the map') : pick ? 'Choose the shoot location' : 'Shoot locations'}>
@@ -310,13 +315,17 @@ export function LocationMap({ pick, place, move = false, venue }: { pick?: strin
           </div>
         })()}
         <Loading load={data} retry={retry}>{() => <>
+          {filtering && <div class="chips">
+            {([['shoot', 'Shoot locations'], ['NATIONALS', 'Nationals'], ['3DS', '3Ds']] as const).map(([k, label]) =>
+              <button class={`chip ${show[k] ? 'on' : ''}`} aria-pressed={show[k]} onClick={() => setShow({ ...show, [k]: !show[k] })}>{label}</button>)}
+          </div>}
           <div style="position:relative"><div ref={box} class="map" />
             {haveMe && <button class="tonal" style="position:absolute;right:10px;top:10px;z-index:500" onClick={() => meRef.current?.go()}>◎ Me</button>}</div>
           <div class="row sub"><span class="legend" style="background:var(--primary)" /> Shot here ({list.filter(l => l.myRounds > 0 && !l.isPrivate).length})
             <span class="legend" style="background:#8a8a8a" /> Not yet ({list.filter(l => !l.myRounds && !l.isPrivate).length})
             {list.some(l => l.isPrivate && !l.othersPrivate) && <><span class="legend" style={`background:${MY_PRIVATE}`} /> Your private ({list.filter(l => l.isPrivate && !l.othersPrivate).length})</>}
             {!pick && list.some(l => l.othersPrivate) && <><span class="legend" style={`background:${OTHERS_PRIVATE}`} /> Others' private ({list.filter(l => l.othersPrivate).length})</>}
-            {!!pins?.length && <><span class="legend" style={`background:${VENUE}`} /> Championship venues ({pins.length})</>}</div>
+            {!!shownPins.length && <><span class="legend" style={`background:${VENUE}`} /> Championship venues ({shownPins.length})</>}</div>
           {/* 3.2.42 (Pete): the championships have no fixed place: offered on their own when choosing for a round, never in "No map pin". */}
           {!place && pick && !!champLocs.length && <>
             <h3 class="section">Championships</h3>

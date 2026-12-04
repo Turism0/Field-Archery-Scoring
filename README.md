@@ -4,6 +4,12 @@ Android app for scoring field archery rounds (Big Game and Woodsman). Works full
 
 **Stack:** Kotlin, Jetpack Compose (Material 3), Room (SQLite), Navigation Compose, WorkManager, osmdroid (OpenStreetMap). minSdk 26, targetSdk 36, compileSdk 36. AGP 9.5.2 (built-in Kotlin 2.4), Gradle 9.6, KSP 2.3, Room 2.8.
 
+## Version 3.2.46
+
+- **3.2.46 (app and web app; no SQL, nothing changed in the API apart from its version): map filter (Pete).**
+  - The shoot locations map has filters for **Shoot locations**, **Nationals** and **3Ds**. Only Shoot locations is on when the map opens; the championship venue pins show when Nationals or 3Ds is turned on. The legend follows the filter.
+  - Not shown when choosing a location for a round, putting a location on the map or moving a pin.
+
 ## Version 3.2.45
 
 - **3.2.45 (API, app and web app; SQL 022, schema 18 – run it BEFORE publishing the API): championship venues on the map (Pete).**
