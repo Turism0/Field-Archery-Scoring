@@ -6,6 +6,8 @@ Android app for scoring field archery rounds (Big Game and Woodsman). Works full
 
 ## Version 3.2.46
 
+- **SQL 023 (data only, 5 Dec):** `023_champ_venue_history.sql` loads where each year's Nationals (1973–2022) and 3D Championships (1998–2026) were held, with map pins, from the NFAS magazines (run after 022; safe to run again; venues already set keep their name and only get a pin if they have none). Not loaded: years that didn't happen and the 2025/2026 Nationals (not known yet).
+
 - **3.2.46 (app and web app; no SQL, nothing changed in the API apart from its version): map filter (Pete).**
   - The shoot locations map has filters for **Shoot locations**, **Nationals** and **3Ds**. Only Shoot locations is on when the map opens; the championship venue pins show when Nationals or 3Ds is turned on. The legend follows the filter.
   - Not shown when choosing a location for a round, putting a location on the map or moving a pin.
