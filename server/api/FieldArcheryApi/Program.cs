@@ -87,7 +87,11 @@ builder.Services.AddRateLimiter(o =>
     void Policy(string name, int permits, TimeSpan window) => o.AddPolicy(name, ctx =>
     {
         var ip = ctx.Connection.RemoteIpAddress;
-        if (ip is not null && ((exemptLan && RateLimits.IsLan(ip)) || exemptIps.Contains(ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : ip)))
+        // 3.2.49 (security review): a LAN address only counts as home when no X-Forwarded-For is left over. If NPM isn't
+        // trusted (KnownProxies wrong), its header stays and every caller looks like NPM's LAN address: they then share one
+        // allowance instead of all going unlimited.
+        var lan = ip is not null && exemptLan && RateLimits.IsLan(ip) && !ctx.Request.Headers.ContainsKey("X-Forwarded-For");
+        if (ip is not null && (lan || exemptIps.Contains(ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : ip)))
             return RateLimitPartition.GetNoLimiter("exempt");
         return RateLimitPartition.GetSlidingWindowLimiter(ip?.ToString() ?? "unknown",
             _ => new SlidingWindowRateLimiterOptions { PermitLimit = permits, Window = window, SegmentsPerWindow = 3, QueueLimit = 0 });
@@ -219,5 +223,5 @@ app.Run();
 // 3.2.15: every API change must keep older apps working; see docs/API_COMPATIBILITY.md and run server/tests/Test-OldApps.ps1.
 static class ApiInfo
 {
-    public const string Version = "3.2.48";
+    public const string Version = "3.2.49";
 }

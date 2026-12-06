@@ -4,6 +4,19 @@ Android app for scoring field archery rounds (Big Game and Woodsman). Works full
 
 **Stack:** Kotlin, Jetpack Compose (Material 3), Room (SQLite), Navigation Compose, WorkManager, osmdroid (OpenStreetMap). minSdk 26, targetSdk 36, compileSdk 36. AGP 9.5.2 (built-in Kotlin 2.4), Gradle 9.6, KSP 2.3, Room 2.8.
 
+## Version 3.2.49
+
+- **3.2.49 (API, app and web app; no SQL): security review fixes (Pete asked for a security review, then for all ten fixes).**
+  - **Locations:** once other archers have rounds at a location (or at one merged into it), only an Admin or the Owner can delete it or make it private; whoever named it gets "only an Admin can…" (403 `others_shot_here_admin`). Before, they could take it off everyone's scorecards.
+  - **Lock-outs:** wrong passwords lock an account for 15 minutes per IP address after 5 tries, and for everyone after 20 (from anywhere). Wrong recovery / reset codes have their own counts (same limits), so wrong passwords no longer block a reset. The web deletion form counts like signing in. Someone guessing from one place can no longer lock the real archer out.
+  - **Live groups:** a joined archer can only take over as host once the host's phone hasn't been in touch with the server for 3 minutes (409 `host_still_here` before then). The Android host no longer shows the join code to nearby phones: it advertises a slow hash of the code salted with the group id (members from older versions that only have the code can't find a 3.2.49 host by Bluetooth; they still can through the server). Messages from other phones are refused if over 1 MB unpacked.
+  - **Rate limits:** a home-network address is only exempt when NPM's X-Forwarded-For was trusted and used; if `KnownProxies` is ever wrong, callers now share one allowance instead of nobody being limited.
+  - **Championship pins:** archers can only start this year's venue pin from a round; other years are for Admins and the Owner (403 `not_this_year`, ignored quietly by the apps).
+  - **New locations:** at most 20 a day per archer (Admins and the Owner aren't limited); 403 `too_many_locations`.
+  - The 3.2.47 Owner-only error details on the venues call are removed.
+  - A round sent to a friend keeps its live group only if both archers are in that group. An uploaded round drops a bow or arrows that belong to another archer.
+  - Tests: Test-Groups waits 3 minutes before taking over (the host must be quiet); Test-Security checks the location, pin, lock-out and limit rules.
+
 ## Version 3.2.48
 
 - **3.2.48 (API, app and web app; no SQL): championship venue pins and taking ownership (Pete).**

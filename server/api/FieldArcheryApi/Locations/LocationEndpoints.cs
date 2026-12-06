@@ -80,6 +80,9 @@ public static class LocationEndpoints
     private sealed record AdminRow(Guid LocationId, string Name, decimal? Latitude, decimal? Longitude,
         DateTime CreatedUtc, string? CreatedBy, int Rounds, bool IsPrivate, string? Championship);
 
+    /// <summary>3.2.49: new locations an archer (not an Admin) can name in 24 hours.</summary>
+    public const int MaxNewPerDay = 20;
+
     /// <summary>What other archers see instead of a private location's name.</summary>
     public const string PrivateName = "Private location";
 
@@ -163,6 +166,16 @@ public static class LocationEndpoints
         if (NameProblem(name) is { } badName) return badName;
 
         await using var conn = await db.OpenAsync(ct);
+        // 3.2.49 (security review): a limit on new locations per account per day, so a throwaway account can't fill the map.
+        if (!user.IsAdmin())
+        {
+            var today = await conn.ExecuteScalarAsync<int>(new CommandDefinition(
+                "SELECT COUNT(*) FROM dbo.ShootLocation WHERE CreatedById = @me AND CreatedUtc > DATEADD(HOUR, -24, SYSUTCDATETIME());",
+                new { me = user.ArcherId() }, cancellationToken: ct));
+            if (today >= MaxNewPerDay)
+                return Error(403, "too_many_locations",
+                    $"You've named {MaxNewPerDay} locations in the last day. Pick one of those, or try again tomorrow.");
+        }
         // 3.2.25 (Pete): people were making duplicates. Apps that ask (checkSimilar) are told about public locations (and
         // their own private ones) with the same or a similar name, or within 300 m, so they can use one of those instead;
         // the archer can still go ahead (sent again without checkSimilar).
@@ -434,6 +447,8 @@ public static class LocationEndpoints
         if (makePrivate)
         {
             var (archers, rounds) = await OthersHereAsync(conn, locationId, me, tx, ct);
+            // 3.2.49 (security review): once other archers have shot here, only an Admin or the Owner can take it off them.
+            if (rounds > 0 && !user.IsAdmin()) return OthersShotHere(archers, rounds, "made private");
             if (rounds > 0 && req.Confirm != true)
             {
                 return Results.Json(new
@@ -493,6 +508,21 @@ public static class LocationEndpoints
         if (!mine && !user.IsOwner())
             return Error(403, "not_creator", "Only the archer who named a location, or the Owner, can delete it.");
         if (await IsChampionshipAsync(conn, locationId, tx, ct)) return ChampionshipFixed();   // 3.2.42
+        // 3.2.49 (security review): once other archers have shot here (or at a location merged into it), only an Admin or
+        // the Owner can delete it.
+        if (!user.IsAdmin())
+        {
+            var (archers, rounds) = await conn.QuerySingleAsync<(int, int)>(new CommandDefinition("""
+                WITH chain AS (
+                    SELECT LocationId FROM dbo.ShootLocation WHERE LocationId = @locationId
+                    UNION ALL
+                    SELECT l.LocationId FROM dbo.ShootLocation l JOIN chain c ON l.MergedIntoId = c.LocationId)
+                SELECT COUNT(DISTINCT ArcherId), COUNT(*) FROM dbo.Round
+                WHERE LocationId IN (SELECT LocationId FROM chain) AND ArcherId <> @me AND IsDeleted = 0
+                OPTION (MAXRECURSION 100);
+                """, new { locationId, me }, tx, cancellationToken: ct));
+            if (rounds > 0) return OthersShotHere(archers, rounds, "deleted");
+        }
 
         var cleared = await conn.ExecuteScalarAsync<int>(new CommandDefinition("""
             DECLARE @gone TABLE (LocationId UNIQUEIDENTIFIER PRIMARY KEY);
@@ -525,6 +555,17 @@ public static class LocationEndpoints
     private static string Plural(int n, string what) => n == 1 ? $"1 {what}" : $"{n} {what}s";
 
     /// <summary>Other archers' rounds at a location (not deleted): how many archers, how many rounds.</summary>
+    /// <summary>3.2.49: other archers have rounds here, so only an Admin or the Owner can delete it or make it private.</summary>
+    private static IResult OthersShotHere(int archers, int rounds, string what) =>
+        Results.Json(new
+        {
+            error = "others_shot_here_admin",
+            archers,
+            rounds,
+            message = $"{Plural(archers, "other archer")} {(archers == 1 ? "has" : "have")} {Plural(rounds, "round")} here, so it can " +
+                      $"only be {what} by an Admin. Ask one if it needs changing.",
+        }, statusCode: StatusCodes.Status403Forbidden);
+
     public static async Task<(int Archers, int Rounds)> OthersHereAsync(
         SqlConnection conn, Guid locationId, Guid me, System.Data.IDbTransaction? tx, CancellationToken ct) =>
         await conn.QuerySingleAsync<(int, int)>(new CommandDefinition("""

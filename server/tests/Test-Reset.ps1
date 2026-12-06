@@ -80,7 +80,7 @@ Expect 'a new recovery code from Profile' ($r.Status -eq 200 -and $r.Body.recove
 $r = Call POST '/api/auth/reset' @{ username = $A.Name; code = $newRecovery; newPassword = 'Other-password-789'; deviceName = 'reset tests' }
 Expect '... and the one before stops working' ($r.Status -eq 401) (Why $r)
 
-# Lock-out: wrong codes count like wrong passwords.
+# Lock-out: wrong codes lock too (3.2.49: their own count, per address and per account).
 $B = New-TestUser
 $last = $null
 foreach ($i in 1..5) { $last = Call POST '/api/auth/reset' @{ username = $B.Name; code = 'ZZZZ-ZZZZ-ZZZZ-ZZZZ'; newPassword = 'New-password-456' } }

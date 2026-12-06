@@ -116,17 +116,10 @@ public static class ChampionshipEndpoints
 
     private static async Task<IResult> GetVenues(ClaimsPrincipal user, Db db, CancellationToken ct)
     {
-        try
-        {
-            await using var conn = await db.OpenAsync(ct);
-            var venues = await VenuesAsync(conn, null, ct);
-            return Results.Ok(new { venues = venues.Select(v => v.Json(user)).ToList() });
-        }
-        catch (Exception e) when (user.IsOwner() && e is not OperationCanceledException)
-        {
-            // 3.2.47: the Owner sees what went wrong (nothing in the server's logs).
-            return Error(500, "venues_failed", $"{e.GetType().Name}: {e.Message} {e.InnerException?.Message}");
-        }
+        // 3.2.49: the 3.2.47 Owner-only error details are gone again (security review); errors are handled as everywhere else.
+        await using var conn = await db.OpenAsync(ct);
+        var venues = await VenuesAsync(conn, null, ct);
+        return Results.Ok(new { venues = venues.Select(v => v.Json(user)).ToList() });
     }
 
     private static IResult? PinProblem(string champs, int year, PinRequest req)
@@ -143,6 +136,9 @@ public static class ChampionshipEndpoints
     {
         champs = champs.ToUpperInvariant();
         if (PinProblem(champs, year, req) is { } bad) return bad;
+        // 3.2.49 (security review): archers can only start this year's venue; other years are for Admins and the Owner.
+        if (year != DateTime.UtcNow.Year && !user.IsAdmin())
+            return Error(403, "not_this_year", "Only this year's championship venue can be put on the map from a round.");
         await using var conn = await db.OpenAsync(ct);
         var placed = await conn.ExecuteAsync(new CommandDefinition("""
             INSERT dbo.ChampVenue (Champs, [Year], VenueLocationId, VenueName, SetById, PinLatitude, PinLongitude, PinById, PinUtc)

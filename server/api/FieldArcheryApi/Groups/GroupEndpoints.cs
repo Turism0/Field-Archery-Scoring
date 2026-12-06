@@ -78,6 +78,24 @@ public static class GroupEndpoints
         groups.MapPost("/{groupId:guid}/host", TakeOver);
     }
 
+    // ---- 3.2.49: when the host's phone last called (kept in memory; after a restart, counted from the restart) ----------
+
+    /// <summary>How long the host's phone must have been quiet before a joined archer can take over.</summary>
+    public static readonly TimeSpan HostQuietNeeded = TimeSpan.FromMinutes(3);
+    private static readonly DateTime Started = DateTime.UtcNow;
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, DateTime> HostCalls = new();
+
+    private static void HostSeen(Guid groupId)
+    {
+        var now = DateTime.UtcNow;
+        HostCalls[groupId] = now;
+        if (HostCalls.Count > 5_000)   // groups last a day at most
+            foreach (var (id, at) in HostCalls) if (now - at > TimeSpan.FromDays(2)) HostCalls.TryRemove(id, out _);
+    }
+
+    private static TimeSpan HostQuietFor(Guid groupId) =>
+        DateTime.UtcNow - (HostCalls.TryGetValue(groupId, out var at) ? at : Started);
+
     // ---- Create / update (host) -------------------------------------------------------------------------------
 
     private static async Task<IResult> Put(Guid groupId, GroupIn g, ClaimsPrincipal user, Db db, HttpRequest request, CancellationToken ct)
@@ -121,6 +139,7 @@ public static class GroupEndpoints
         var existing = await conn.QuerySingleOrDefaultAsync<GroupRow>(new CommandDefinition(
             $"SELECT {GroupCols} FROM dbo.ScoreGroup WITH (UPDLOCK, HOLDLOCK) WHERE GroupId = @groupId;", new { groupId }, tx, cancellationToken: ct));
         if (existing is not null && existing.HostId != me) return NotFound();
+        HostSeen(groupId);
         if (existing is not null && existing.Status == GroupRules.Closed && status != GroupRules.Closed)
             return Error(409, "group_closed", "This group has been closed.");
         if (existing is not null && existing.Status != GroupRules.Open && (existing.Method != method || existing.RoundType != roundType))
@@ -361,6 +380,7 @@ public static class GroupEndpoints
         var members = (await conn.QueryAsync<MemberRow>(new CommandDefinition(MembersSql, new { groupId }, cancellationToken: ct))).ToList();
         var mine = members.FirstOrDefault(m => m.ArcherId == me);
         if (mine is null) return NotFound();
+        if (group.HostId == me) HostSeen(groupId);
 
         var locationName = group.LocationId is null ? null : await conn.ExecuteScalarAsync<string>(new CommandDefinition(
             $"SELECT {LocationEndpoints.VisibleNameSql} FROM dbo.ShootLocation l WHERE l.LocationId = @id;",
@@ -460,6 +480,7 @@ public static class GroupEndpoints
         var mine = members.FirstOrDefault(m => m.ArcherId == me);
         if (mine is null) return NotFound();
         if (!GroupRules.HasPhone(mine.Kind)) return Error(403, "not_a_scorer", "Join the group on your phone to score.");
+        if (group.HostId == me) HostSeen(groupId);
 
         var scorers = (await ScorersAsync(conn, tx, groupId, ct)).ToLookup(s => s.CardMemberId, s => s.ScorerMemberId);
         var memberIds = members.Select(m => m.MemberId).ToHashSet();
@@ -559,6 +580,15 @@ public static class GroupEndpoints
         if (group.Status == GroupRules.Closed) return Error(409, "group_closed", "This group has been closed.");
         if (mine.Kind == GroupRules.Host) { await tx.CommitAsync(ct); return await GroupResult(conn, groupId, user, null, ct); }
         if (mine.Kind != GroupRules.Joined) return Error(403, "not_a_scorer", "Join the group on your phone to take over.");
+        // 3.2.49 (security review): only when the host's phone has gone quiet, so nobody can take a group from a host
+        // who's still there.
+        var quiet = HostQuietFor(groupId);
+        if (quiet < HostQuietNeeded)
+        {
+            var wait = (int)Math.Ceiling((HostQuietNeeded - quiet).TotalMinutes);
+            return Error(409, "host_still_here",
+                $"The host's phone is still in touch with the server. If it's gone, you can take over in {wait} minute{(wait == 1 ? "" : "s")}.");
+        }
 
         await conn.ExecuteAsync(new CommandDefinition("""
             UPDATE dbo.ScoreGroupMember SET Kind = 'FRIEND' WHERE GroupId = @groupId AND Kind = 'HOST';
@@ -566,6 +596,7 @@ public static class GroupEndpoints
             UPDATE dbo.ScoreGroup SET HostId = @me, UpdatedUtc = SYSUTCDATETIME() WHERE GroupId = @groupId;
             """, new { groupId, memberId = mine.MemberId, me }, tx, cancellationToken: ct));
         await tx.CommitAsync(ct);
+        HostSeen(groupId);   // the new host
         return await GroupResult(conn, groupId, user, null, ct);
     }
 

@@ -163,7 +163,7 @@ class NearbyLink(private val context: Context) {
     private fun startAdvertising(t: Target.Host) {
         advertising = true
         client.startAdvertising(
-            "$HOST_PREFIX${t.code}:${t.groupId}", SERVICE_ID, lifecycle,
+            "$HOST_PREFIX${codeTag(t.code, t.groupId)}:${t.groupId}", SERVICE_ID, lifecycle,
             AdvertisingOptions.Builder().setStrategy(Strategy.P2P_STAR).build(),
         ).addOnSuccessListener { synchronized(this) { problem = null; ensure() } }
             .addOnFailureListener { e -> synchronized(this) { advertising = false; problem = e.message; ensure() } }
@@ -182,7 +182,22 @@ class NearbyLink(private val context: Context) {
         if (!name.startsWith(HOST_PREFIX)) return false
         val parts = name.removePrefix(HOST_PREFIX).split(":", limit = 2)
         if (parts.size != 2) return false
-        return if (t.groupId != null) parts[1] == t.groupId else parts[0] == t.code
+        if (t.groupId != null) return parts[1] == t.groupId
+        // 3.2.49: hosts show a tag made from the code, not the code itself (older hosts showed the code).
+        return parts[0] == t.code || parts[0] == codeTag(t.code, parts[1])
+    }
+
+    /** codeTag results already worked out (each one takes a moment, on purpose). */
+    private val tags = HashMap<String, String>()
+
+    /**
+     * 3.2.49 (security review): what a host advertises instead of the join code, which any phone nearby could read.
+     * A slow hash of the code salted with the group id, so working the code back out from it takes hours, not seconds.
+     */
+    private fun codeTag(code: String, groupId: String): String = tags.getOrPut("$code:$groupId") {
+        val spec = javax.crypto.spec.PBEKeySpec(code.uppercase().toCharArray(), "fas-nearby:$groupId".toByteArray(), TAG_ITERATIONS, 64)
+        javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+            .joinToString("") { "%02x".format(it) }
     }
 
     private val discovery = object : EndpointDiscoveryCallback() {
@@ -299,7 +314,22 @@ class NearbyLink(private val context: Context) {
             return out.toByteArray()
         }
 
+        /** 3.2.49: messages from other phones are never more than this unpacked (a group is far smaller). */
+        private const val MAX_MESSAGE_BYTES = 1_000_000
+        private const val TAG_ITERATIONS = 100_000
+
+        /** Unpacks a message from another phone; anything bigger than [MAX_MESSAGE_BYTES] is refused (3.2.49). */
         private fun gunzip(bytes: ByteArray): String =
-            GZIPInputStream(ByteArrayInputStream(bytes)).use { it.readBytes().toString(Charsets.UTF_8) }
+            GZIPInputStream(ByteArrayInputStream(bytes)).use { input ->
+                val out = ByteArrayOutputStream()
+                val buf = ByteArray(16 * 1024)
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    out.write(buf, 0, n)
+                    if (out.size() > MAX_MESSAGE_BYTES) throw java.io.IOException("message too big")
+                }
+                out.toString(Charsets.UTF_8.name())
+            }
     }
 }

@@ -193,7 +193,8 @@ Cloudflare one. Also allow Odin's IIS port only from NPM (192.168.0.6) in Window
 
 `ForwardedHeaders:KnownProxies` in `appsettings.json` is the address Nginx Proxy Manager connects to Odin
 from (set to Heimdall, `192.168.0.6`). If it's wrong the API still works, but every phone shares one
-rate-limit allowance.
+rate-limit allowance. (Before 3.2.49 a wrong address made every caller look like a home-network address, so nobody was
+rate limited at all; now a home-network address only counts as home when NPM's X-Forwarded-For was trusted and used.)
 
 ## Testing accounts (step 3)
 

@@ -68,9 +68,20 @@ public static class OfferEndpoints
         if (existing is not null && existing.FromArcherId != me) return Error(404, "not_found", "Round not found.");
 
         Guid? locationId = round.LocationId is { } lid && await LocationEndpoints.CurrentAsync(conn, lid, tx, ct) is { } loc ? loc.LocationId : null;
+        // 3.2.49 (security review): a group id is kept only if both archers are in that group (or it's already been deleted:
+        // groups are temporary), the same rule as a round uploaded by its own archer.
+        Guid? groupId = o.GroupId is { } gid
+            && await conn.ExecuteScalarAsync<int>(new CommandDefinition("""
+                SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM dbo.ScoreGroup WHERE GroupId = @gid)
+                              OR (SELECT COUNT(DISTINCT ArcherId) FROM dbo.ScoreGroupMember
+                                  WHERE GroupId = @gid AND ArcherId IN (@me, @forId)) = 2
+                            THEN 1 ELSE 0 END;
+                """, new { gid, me, forId = o.ForArcherId }, tx, cancellationToken: ct)) == 1
+            ? gid
+            : null;
         var p = new
         {
-            roundId, forId = o.ForArcherId, me, o.GroupId, json = JsonSerializer.Serialize(round with { LocationId = locationId, Notes = null, BowId = null, ArrowId = null }, Json),   // 3.2.21: notes (3.2.24: and equipment) stay with the scorer
+            roundId, forId = o.ForArcherId, me, GroupId = groupId, json = JsonSerializer.Serialize(round with { LocationId = locationId, Notes = null, BowId = null, ArrowId = null }, Json),   // 3.2.21: notes (3.2.24: and equipment) stay with the scorer
             roundType = RoundValidator.TypeOf(round), shootDate = round.ShootDate.ToDateTime(TimeOnly.MinValue),
             targetCount = (short)round.TargetCount, round.ArcherClass, round.AgeGroup, round.BowStyle, round.TotalPoints, locationId,
         };

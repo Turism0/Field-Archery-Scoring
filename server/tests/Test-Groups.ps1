@@ -241,6 +241,10 @@ Write-Host "`nTaking over as host"
 $r = Call POST "/api/groups/$g4/host" -Token $D.Token
 Expect 'someone not in the group can''t take over' ($r.Status -eq 404) (Why $r)
 $r = Call POST "/api/groups/$g4/host" -Token $C.Token
+Expect 'not while the host''s phone is still in touch (3.2.49)' ($r.Status -eq 409 -and $r.Body.error -eq 'host_still_here') (Why $r)
+Write-Host '  (waiting 3 minutes for the host''s phone to go quiet...)'
+Start-Sleep -Seconds 185
+$r = Call POST "/api/groups/$g4/host" -Token $C.Token
 Expect 'C takes over: C is the host, A is a friend card' ($r.Status -eq 200 -and (MemberOf $r.Body $C).kind -eq 'HOST' -and (MemberOf $r.Body $A).kind -eq 'FRIEND' -and $r.Body.hostArcherId -eq $C.Id) (Why $r)
 $cHost = @{ memberId = $cM4; kind = 'HOST'; archerId = $C.Id; guestName = $null; archerClass = 'G'; ageGroup = 'ADULT'; bowStyle = 'BB' }
 $aFriend = @{ memberId = $host4.memberId; kind = 'FRIEND'; archerId = $A.Id; guestName = $null; archerClass = 'G'; ageGroup = 'ADULT'; bowStyle = 'LB' }

@@ -38,22 +38,22 @@ public static class AccountDeletion
         app.MapGet("/privacy", () => Page(PrivacyHtml));
     }
 
-    private static async Task<IResult> DeleteMe([FromBody] DeleteRequest req, ClaimsPrincipal user, Db db, CancellationToken ct)
+    private static async Task<IResult> DeleteMe([FromBody] DeleteRequest req, ClaimsPrincipal user, Db db, HttpContext http, CancellationToken ct)
     {
         await using var conn = await db.OpenAsync(ct);
         var row = await conn.QuerySingleAsync<Row>(new CommandDefinition(Select + " WHERE ArcherId = @id;", new { id = user.ArcherId() }, cancellationToken: ct));
-        var problem = await CheckAsync(conn, row, req.Password, ct);
+        var problem = await CheckAsync(conn, row, req.Password, http.Connection.RemoteIpAddress, ct);
         if (problem is not null) return Results.Json(new { error = problem.Value.Code, message = problem.Value.Message }, statusCode: problem.Value.Status);
         await DeleteAsync(conn, row.ArcherId, ct);
         return Results.NoContent();
     }
 
-    private static async Task<IResult> DeleteFromWeb([FromForm] string? username, [FromForm] string? password, Db db, CancellationToken ct)
+    private static async Task<IResult> DeleteFromWeb([FromForm] string? username, [FromForm] string? password, Db db, HttpContext http, CancellationToken ct)
     {
         await using var conn = await db.OpenAsync(ct);
         var row = await conn.QuerySingleOrDefaultAsync<Row>(new CommandDefinition(Select + " WHERE Username = @u;", new { u = username?.Trim() ?? "" }, cancellationToken: ct));
         if (row is null) return Page(Form("Wrong username or password."));
-        var problem = await CheckAsync(conn, row, password, ct);
+        var problem = await CheckAsync(conn, row, password, http.Connection.RemoteIpAddress, ct);
         if (problem is not null) return Page(Form(problem.Value.Message));
         await DeleteAsync(conn, row.ArcherId, ct);
         return Page($"<h1>Account deleted</h1><p>The account <b>{Enc(row.Username)}</b> and everything stored about it on the server " +
@@ -63,19 +63,17 @@ public static class AccountDeletion
     private const string Select = "SELECT ArcherId, Username, PasswordHash, Role, FailedLoginCount, LockoutUntilUtc FROM dbo.Archer";
 
     /// <summary>The password, with the same lock-out as signing in; the Owner can't delete their account.</summary>
-    private static async Task<(int Status, string Code, string Message)?> CheckAsync(SqlConnection conn, Row row, string? password, CancellationToken ct)
+    private static async Task<(int Status, string Code, string Message)?> CheckAsync(SqlConnection conn, Row row, string? password, IPAddress? ip, CancellationToken ct)
     {
-        if (row.LockoutUntilUtc is { } until && until > DateTime.UtcNow)
-            return (423, "locked_out", "Too many wrong passwords. Try again in 15 minutes.");
+        // 3.2.49: the same lock-out as signing in (per address and per account).
+        if (AuthEndpoints.PasswordWait(row.ArcherId, row.LockoutUntilUtc, ip) is { } wait)
+            return (423, "locked_out", $"Too many wrong passwords. Try again in {Lockouts.Minutes(wait)}.");
         if (string.IsNullOrEmpty(password) || Hasher.VerifyHashedPassword(Marker, row.PasswordHash, password) == PasswordVerificationResult.Failed)
         {
-            var failures = row.FailedLoginCount + 1;
-            var lockNow = failures >= 5;
-            await conn.ExecuteAsync(new CommandDefinition(
-                "UPDATE dbo.Archer SET FailedLoginCount = @c, LockoutUntilUtc = @l WHERE ArcherId = @id;",
-                new { id = row.ArcherId, c = lockNow ? 0 : failures, l = lockNow ? DateTime.UtcNow.AddMinutes(15) : (DateTime?)null }, cancellationToken: ct));
+            await AuthEndpoints.PasswordFailedAsync(conn, row.ArcherId, row.FailedLoginCount, ip, ct);
             return (401, "wrong_password", "Wrong username or password.");
         }
+        Lockouts.Clear(Lockouts.Password, row.ArcherId, ip);
         if (row.Role == Roles.Owner) return (409, "is_owner", "The owner's account can't be deleted.");
         return null;
     }

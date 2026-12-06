@@ -17,7 +17,7 @@ namespace FieldArcheryApi.Auth;
 ///                            → 200 { archerId, username, token, expiresUtc, recoveryCode } (API 2.4). [code] is the
 ///                            archer's recovery code or a reset code from an Owner / Admin. Every other phone is signed
 ///                            out, and a new recovery code is made (show it: the old one no longer works). Wrong codes
-///                            count towards the same lock-out as wrong passwords.
+///                            count towards their own lock-out (3.2.49: per address and per account, separate from passwords).
 ///   POST /api/auth/recovery-code  (Bearer token) { password }    → { recoveryCode }: a new one (the old one stops working)
 ///   POST /api/auth/logout    (Bearer token)                      → 204, revokes this phone's token
 ///   GET  /api/me             (Bearer token)                      → { archerId, username, createdUtc, role, duplicateLocations, roundOffers, friendRequests (3.2.27), similarLocations (3.2.33) }
@@ -27,8 +27,6 @@ public static partial class AuthEndpoints
 {
     public const int MinPasswordLength = 8;
     public const int MaxPasswordLength = 128;
-    private const int MaxFailedLogins = 5;
-    private static readonly TimeSpan LockoutTime = TimeSpan.FromMinutes(15);
 
     // Salted PBKDF2 (ASP.NET Core Identity's hasher). The user object isn't used by the hasher.
     private static readonly PasswordHasher<AccountMarker> Hasher = new();
@@ -59,6 +57,36 @@ public static partial class AuthEndpoints
 
     private static bool CodeMatches(string? hash, string code) =>
         hash is not null && code.Length > 0 && Hasher.VerifyHashedPassword(Marker, hash, code) != PasswordVerificationResult.Failed;
+
+    /// <summary>
+    /// 3.2.49: how long this address must wait before trying a password for this account: 5 wrong from this address, or
+    /// 20 wrong from anywhere (kept on the account in the database). Null: go ahead.
+    /// </summary>
+    public static TimeSpan? PasswordWait(Guid archerId, DateTime? accountLockedUntil, System.Net.IPAddress? ip)
+    {
+        var mine = Lockouts.Wait(Lockouts.Password, archerId, ip);
+        TimeSpan? everyone = accountLockedUntil is { } until && until > DateTime.UtcNow ? until - DateTime.UtcNow : null;
+        return mine is null ? everyone : everyone is null ? mine : (mine > everyone ? mine : everyone);
+    }
+
+    /// <summary>3.2.49: counts a wrong password (this address and the account); true if the caller is now locked out.</summary>
+    public static async Task<bool> PasswordFailedAsync(SqlConnection conn, Guid archerId, int failedSoFar, System.Net.IPAddress? ip, CancellationToken ct)
+    {
+        var addressLocked = Lockouts.Fail(Lockouts.Password, archerId, ip);
+        var failures = failedSoFar + 1;
+        var accountLocked = failures >= Lockouts.PerAccount;
+        await conn.ExecuteAsync(new CommandDefinition("""
+            UPDATE dbo.Archer
+            SET FailedLoginCount = @count, LockoutUntilUtc = @lockUntil
+            WHERE ArcherId = @archerId;
+            """, new
+            {
+                archerId,
+                count = accountLocked ? 0 : failures,
+                lockUntil = accountLocked ? DateTime.UtcNow.Add(Lockouts.LockTime) : (DateTime?)null,
+            }, cancellationToken: ct));
+        return addressLocked || accountLocked;
+    }
     public sealed record MeResponse(Guid ArcherId, string Username, DateTime CreatedUtc, string Role, bool HasRecoveryCode);
 
     public static void MapAuthEndpoints(this WebApplication app)
@@ -113,7 +141,7 @@ public static partial class AuthEndpoints
         return Results.Created("/api/me", new AuthResponse(archerId, username, token.Token, token.ExpiresUtc, recovery));
     }
 
-    private static async Task<IResult> Login(CredentialsRequest req, Db db, TokenService tokens, CancellationToken ct)
+    private static async Task<IResult> Login(CredentialsRequest req, Db db, TokenService tokens, HttpContext http, CancellationToken ct)
     {
         var username = req.Username?.Trim() ?? "";
         if (username.Length == 0 || string.IsNullOrEmpty(req.Password))
@@ -135,34 +163,21 @@ public static partial class AuthEndpoints
         {
             return Error(StatusCodes.Status403Forbidden, "account_disabled", "This account has been disabled.");
         }
-        if (archer.LockoutUntilUtc is { } until && until > DateTime.UtcNow)
+        var ip = http.Connection.RemoteIpAddress;
+        if (PasswordWait(archer.ArcherId, archer.LockoutUntilUtc, ip) is { } wait)
         {
-            var minutes = (int)Math.Ceiling((until - DateTime.UtcNow).TotalMinutes);
-            return Error(StatusCodes.Status423Locked, "locked_out",
-                $"Too many wrong passwords. Try again in {minutes} minute{(minutes == 1 ? "" : "s")}.");
+            return Error(StatusCodes.Status423Locked, "locked_out", $"Too many wrong passwords. Try again in {Lockouts.Minutes(wait)}.");
         }
 
         var result = Hasher.VerifyHashedPassword(Marker, archer.PasswordHash, req.Password!);
         if (result == PasswordVerificationResult.Failed)
         {
-            var failures = archer.FailedLoginCount + 1;
-            var lockNow = failures >= MaxFailedLogins;
-            await conn.ExecuteAsync(new CommandDefinition("""
-                UPDATE dbo.Archer
-                SET FailedLoginCount = @count, LockoutUntilUtc = @lockUntil
-                WHERE ArcherId = @archerId;
-                """, new
-                {
-                    archerId = archer.ArcherId,
-                    count = lockNow ? 0 : failures,
-                    lockUntil = lockNow ? DateTime.UtcNow.Add(LockoutTime) : (DateTime?)null,
-                }, cancellationToken: ct));
-
-            return lockNow
+            return await PasswordFailedAsync(conn, archer.ArcherId, archer.FailedLoginCount, ip, ct)
                 ? Error(StatusCodes.Status423Locked, "locked_out",
-                    $"Too many wrong passwords. Try again in {(int)LockoutTime.TotalMinutes} minutes.")
+                    $"Too many wrong passwords. Try again in {(int)Lockouts.LockTime.TotalMinutes} minutes.")
                 : Error(StatusCodes.Status401Unauthorized, "invalid_credentials", "Wrong username or password.");
         }
+        Lockouts.Clear(Lockouts.Password, archer.ArcherId, ip);
 
         // Correct password: clear failures, record the login, upgrade the hash if the hasher asks.
         await conn.ExecuteAsync(new CommandDefinition("""
@@ -183,7 +198,7 @@ public static partial class AuthEndpoints
     }
 
     /// <summary>Forgotten password (API 2.4): the recovery code, or a reset code from an Owner / Admin.</summary>
-    private static async Task<IResult> Reset(ResetRequest req, Db db, TokenService tokens, CancellationToken ct)
+    private static async Task<IResult> Reset(ResetRequest req, Db db, TokenService tokens, HttpContext http, CancellationToken ct)
     {
         var username = req.Username?.Trim() ?? "";
         var code = CleanCode(req.Code);
@@ -193,7 +208,7 @@ public static partial class AuthEndpoints
 
         await using var conn = await db.OpenAsync(ct);
         var archer = await conn.QuerySingleOrDefaultAsync<ResetRow>(new CommandDefinition("""
-            SELECT a.ArcherId, a.Username, a.FailedLoginCount, a.LockoutUntilUtc, a.IsDisabled, a.RecoveryCodeHash,
+            SELECT a.ArcherId, a.Username, a.IsDisabled, a.RecoveryCodeHash,
                    CASE WHEN p.ExpiresUtc > SYSUTCDATETIME() THEN p.CodeHash END AS ResetCodeHash
             FROM dbo.Archer a LEFT JOIN dbo.PasswordResetCode p ON p.ArcherId = a.ArcherId
             WHERE a.Username = @username;
@@ -201,24 +216,19 @@ public static partial class AuthEndpoints
         const string wrong = "Wrong username or code.";
         if (archer is null) return Error(StatusCodes.Status401Unauthorized, "invalid_code", wrong);
         if (archer.IsDisabled) return Error(StatusCodes.Status403Forbidden, "account_disabled", "This account has been disabled.");
-        if (archer.LockoutUntilUtc is { } until && until > DateTime.UtcNow)
-        {
-            var minutes = (int)Math.Ceiling((until - DateTime.UtcNow).TotalMinutes);
-            return Error(StatusCodes.Status423Locked, "locked_out", $"Too many wrong tries. Try again in {minutes} minute{(minutes == 1 ? "" : "s")}.");
-        }
+        // 3.2.49: codes have their own count (wrong passwords don't stop a reset), per address and per account.
+        var ip = http.Connection.RemoteIpAddress;
+        if (Lockouts.Wait(Lockouts.Code, archer.ArcherId, ip) is { } wait)
+            return Error(StatusCodes.Status423Locked, "locked_out", $"Too many wrong tries. Try again in {Lockouts.Minutes(wait)}.");
 
         if (!CodeMatches(archer.RecoveryCodeHash, code) && !CodeMatches(archer.ResetCodeHash, code))
         {
-            var failures = archer.FailedLoginCount + 1;
-            var lockNow = failures >= MaxFailedLogins;
-            await conn.ExecuteAsync(new CommandDefinition(
-                "UPDATE dbo.Archer SET FailedLoginCount = @count, LockoutUntilUtc = @lockUntil WHERE ArcherId = @archerId;",
-                new { archerId = archer.ArcherId, count = lockNow ? 0 : failures, lockUntil = lockNow ? DateTime.UtcNow.Add(LockoutTime) : (DateTime?)null },
-                cancellationToken: ct));
-            return lockNow
-                ? Error(StatusCodes.Status423Locked, "locked_out", $"Too many wrong tries. Try again in {(int)LockoutTime.TotalMinutes} minutes.")
+            return Lockouts.Fail(Lockouts.Code, archer.ArcherId, ip)
+                ? Error(StatusCodes.Status423Locked, "locked_out", $"Too many wrong tries. Try again in {(int)Lockouts.LockTime.TotalMinutes} minutes.")
                 : Error(StatusCodes.Status401Unauthorized, "invalid_code", wrong);
         }
+        Lockouts.Clear(Lockouts.Code, archer.ArcherId, ip);
+        Lockouts.Clear(Lockouts.Password, archer.ArcherId, ip);
 
         // New password, a new recovery code (the old one is used up), the reset code gone, every phone signed out.
         var recovery = NewCode(16);
@@ -294,8 +304,7 @@ public static partial class AuthEndpoints
     private static IResult Error(int status, string code, string message) =>
         Results.Json(new { error = code, message }, statusCode: status);
 
-    private sealed record ResetRow(Guid ArcherId, string Username, int FailedLoginCount, DateTime? LockoutUntilUtc, bool IsDisabled,
-        string? RecoveryCodeHash, string? ResetCodeHash);
+    private sealed record ResetRow(Guid ArcherId, string Username, bool IsDisabled, string? RecoveryCodeHash, string? ResetCodeHash);
 
     private sealed record ArcherRow(
         Guid ArcherId, string Username, string PasswordHash, int FailedLoginCount, DateTime? LockoutUntilUtc, bool IsDisabled);

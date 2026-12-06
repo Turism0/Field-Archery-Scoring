@@ -166,6 +166,20 @@ public static class RoundWriter
             else dropped = true;
         }
 
+        // 3.2.49 (security review): a bow or arrows that belong to another archer aren't kept. An id the server doesn't know
+        // yet is kept (the phone may send the round before the bow).
+        var bowId = round.BowId is { } sentBow && sentBow != Guid.Empty ? sentBow : (Guid?)null;
+        var arrowId = round.ArrowId is { } sentArrows && sentArrows != Guid.Empty ? sentArrows : (Guid?)null;
+        if (bowId is not null || arrowId is not null)
+        {
+            var others = await conn.QuerySingleAsync<(int Bow, int Arrow)>(new CommandDefinition("""
+                SELECT (SELECT COUNT(*) FROM dbo.Bow WHERE BowId = @bowId AND ArcherId <> @archerId),
+                       (SELECT COUNT(*) FROM dbo.ArrowSet WHERE ArrowId = @arrowId AND ArcherId <> @archerId);
+                """, new { bowId, arrowId, archerId }, tx, cancellationToken: ct));
+            if (others.Bow > 0) bowId = null;
+            if (others.Arrow > 0) arrowId = null;
+        }
+
         var p = new
         {
             roundId,
@@ -189,9 +203,9 @@ public static class RoundWriter
             notes = string.IsNullOrWhiteSpace(round.Notes) ? null : round.Notes.Trim(),
             // 3.2.24: bow and arrows sent (Guid.Empty = none) replace what's stored; not sent (older apps) keeps it.
             bowSent = round.BowId is not null,
-            bowId = round.BowId is { } b && b != Guid.Empty ? b : (Guid?)null,
+            bowId,
             arrowSent = round.ArrowId is not null,
-            arrowId = round.ArrowId is { } a && a != Guid.Empty ? a : (Guid?)null,
+            arrowId,
         };
         var sql = !exists
             ? """
