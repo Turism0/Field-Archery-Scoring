@@ -98,10 +98,13 @@ fun HandicapCalculatorScreen(
     onOpenRound: (String) -> Unit = {},
     /** 3.2.35 (Pete): the Championships tab (the results the multipliers are worked out from). */
     champs: uk.co.fieldarcheryscoring.ui.JsonPageViewModel? = null,
+    /** 3.2.48: the tab to open on (3 = Results), and the championship to show there (NATIONALS / 3DS). */
+    initialTab: Int = 0,
+    initialChamps: String? = null,
 ) {
     val model by vm.model.collectAsStateWithLifecycle()
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var tab by rememberSaveable { mutableIntStateOf(initialTab) }
     // 3.2.40 (Pete): short names so all four fit on a phone (the Results tab is headed "Championships").
     val tabs = listOfNotNull("Mine", "Multipliers", "Calculator", if (champs != null) "Results" else null)
 
@@ -126,7 +129,7 @@ fun HandicapCalculatorScreen(
             if (tab == 0) {
                 MyHandicapTab(vm, onOpenRound)
             } else if (tab == 3 && champs != null) {
-                ChampionshipsTab(champs, onMultipliers = { tab = 1 })
+                ChampionshipsTab(champs, onMultipliers = { tab = 1 }, initialChamps = initialChamps)
             } else if (m == null || (tab == 1 && m.base == null)) {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -30,8 +30,9 @@ function useMe(): HArcher | null {
  * Handicaps (2.9, Pete): your personal handicap for each bow style (like golf, par 960 off 40 targets), the class
  * multipliers for a handicap competition, and the calculator (a score as every other bow style and class).
  */
-export function Handicaps() {
-  const [tab, setTab] = useState(0)
+/** 3.2.48: [tab] / [champs] open the Results tab on a championship (from a venue pin on the map). */
+export function Handicaps({ tab: startTab = 0, champs }: { tab?: number; champs?: string } = {}) {
+  const [tab, setTab] = useState(startTab)
   const model = useData(getModel)
   const rounds = useData(finished)
   const me = useMe()
@@ -44,7 +45,7 @@ export function Handicaps() {
         {tab === 0 && <MyHandicap rounds={rounds ?? []} />}
         {tab === 1 && <Multipliers model={model} me={me} onChampionships={() => setTab(3)} />}
         {tab === 2 && <Calculator model={model} me={me} />}
-        {tab === 3 && <ChampionshipsTab onMultipliers={() => setTab(1)} />}
+        {tab === 3 && <ChampionshipsTab onMultipliers={() => setTab(1)} initialChamps={champs} />}
       </main>
     </>
   )

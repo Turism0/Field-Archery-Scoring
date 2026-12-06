@@ -36,6 +36,8 @@ data class MapLocation(
     /** 3.2.45: a championship year's venue pin on the map (its name, if it has one, in [venueName]); opens that year. */
     val venueYear: Int? = null,
     val venueName: String? = null,
+    /** On a location page (3.2.48): you're an Admin or the Owner and it's someone else's public location. */
+    val canTakeOwnership: Boolean = false,
     /** On a championship's page: its years (with rounds or a venue), newest first; [canSetVenue] for Admins and the Owner. */
     val years: List<ChampYear> = emptyList(),
     val canSetVenue: Boolean = false,
@@ -72,6 +74,15 @@ data class MapLocation(
 }
 
 /** One year of a championship (3.2.42): everyone's finished rounds there that year, and where it was held. */
+/**
+ * 3.2.48: one year's championship in brief – the venue's name, the published results (null: none loaded; status RESULTS
+ * or PLACINGS) and the finished rounds scored in this app there that year ([perTarget]: their average score per target).
+ */
+data class ChampSummary(
+    val venueName: String?, val resultsStatus: String?, val entries: Int?, val classes: Int?,
+    val rounds: Int, val archers: Int, val perTarget: Double?,
+)
+
 /** 3.2.45: [venueName] null for a venue that's only a pin; [hasPin] / [canMovePin] for its map pin. */
 data class ChampYear(
     val year: Int, val rounds: Int, val venueLocationId: String?, val venueName: String?,
@@ -232,6 +243,26 @@ class LocationPageRepository(
         runCatching { call { token -> api.me(token) } }.getOrNull()?.let { accounts.setSimilarLocations(it.optInt("similarLocations")) }
     }
 
+    /** 3.2.48 (Pete): an Admin or the Owner takes ownership of a public location. */
+    suspend fun takeOwnership(locationId: String) {
+        call { token -> api.takeLocationOwnership(token, locationId) }
+        changed()
+    }
+
+    /** 3.2.48 (Pete): one year's championship in brief, for its venue pin on the map. */
+    suspend fun championshipSummary(champs: String, year: Int): ChampSummary = call { token ->
+        val j = api.championshipSummary(token, champs, year)
+        val r = j.optJSONObject("results")
+        val a = j.optJSONObject("app")
+        val v = j.optJSONObject("venue")
+        ChampSummary(
+            venueName = v?.takeIf { it.optBoolean("named", true) }?.optString("name"),
+            resultsStatus = r?.optString("status"), entries = r?.optInt("entries"), classes = r?.optInt("classes"),
+            rounds = a?.optInt("rounds") ?: 0, archers = a?.optInt("archers") ?: 0,
+            perTarget = a?.takeIf { !it.isNull("perTarget") }?.optDouble("perTarget"),
+        )
+    }
+
     /** Deletes a location (3.2.16): the archer who named it, or the Owner. Rounds there (anyone's) lose it. */
     suspend fun delete(locationId: String) {
         call { token -> api.deleteLocation(token, locationId) }
@@ -306,6 +337,7 @@ class LocationPageRepository(
                 canPlace = location.optBoolean("canPlace"),
                 canMove = location.optBoolean("canMove"),
                 canDelete = location.optBoolean("canDelete"),
+                canTakeOwnership = location.optBoolean("canTakeOwnership"),   // 3.2.48
                 roundsHere = location.optInt("roundsHere"),
                 canChangePrivacy = location.optBoolean("canChangePrivacy"),
                 othersPrivate = location.optBoolean("othersPrivate"),   // 3.2.31: the Owner looking

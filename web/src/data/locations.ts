@@ -89,6 +89,32 @@ async function placeVenuePin(champs: string, year: number, fix: { lat: number; l
   } catch { /* no signal or refused: the pin can be set another time */ }
 }
 
+/** 3.2.48 (Pete): an Admin or the Owner takes ownership of a public location (becomes the archer who named it). */
+export async function takeOwnership(id: string) {
+  await authed(t => request('POST', `/api/locations/${id}/take-ownership`, {}, t))
+}
+
+/** 3.2.48: one year's championship in brief (its venue pin): venue, published results (null: none), rounds in this app. */
+export interface ChampSummary {
+  venueName: string | null
+  results: { status: string; entries: number; classes: number } | null
+  app: { rounds: number; archers: number; perTarget: number | null }
+}
+export async function championshipSummary(champs: string, year: number): Promise<ChampSummary> {
+  const j = await authed(t => request('GET', `/api/championships/${champs}/${year}/summary`, undefined, t))
+  return {
+    venueName: j.venue && j.venue.named !== false ? j.venue.name : null,
+    results: j.results ?? null,
+    app: { rounds: j.app?.rounds ?? 0, archers: j.app?.archers ?? 0, perTarget: j.app?.perTarget ?? null },
+  }
+}
+
+/** 3.2.48: your own finished rounds at [locationId] in [year], newest first. */
+export async function myRoundsAt(locationId: string, year: number): Promise<Round[]> {
+  return (await allRounds()).filter(r => r.status === 'COMPLETED' && !r.deleted && (r.groupRole == null || r.groupRole === 'SCORER')
+    && r.locationId === locationId && r.shootDate.startsWith(String(year))).sort((a, b) => b.shootDate.localeCompare(a.shootDate))
+}
+
 /** 3.2.45: moves [year]'s venue pin (whoever placed it, Admins and the Owner). */
 export async function moveVenuePin(champs: string, year: number, lat: number, lon: number) {
   const v = await authed(t => request('PUT', `/api/championships/venues/${champs}/${year}/pin`, { latitude: lat, longitude: lon }, t))
@@ -486,7 +512,7 @@ export interface BowStyleStats {
 }
 /** 3.2.42: one year of a championship – everyone's finished rounds there that year, and where it was held. */
 export interface ChampYear { year: number; rounds: number; venue: { locationId: string | null; name: string | null; hasPin: boolean; canMovePin: boolean } | null }
-export interface LocationPage { location: MapLocation & { canPlace: boolean; canMove: boolean; canDelete: boolean; roundsHere: number; canChangePrivacy: boolean; canMergeIntoPublic: boolean; similarPublic: PlaceMatch[]; otherArchers: number; otherRounds: number; years: ChampYear[]; canSetVenue: boolean }; myRounds: RoundSummary[]; friends: LocationFriend[]; bowStyles: BowStyleStats[]; bowClasses: BowStyleStats[] }
+export interface LocationPage { location: MapLocation & { canPlace: boolean; canMove: boolean; canDelete: boolean; roundsHere: number; canChangePrivacy: boolean; canMergeIntoPublic: boolean; similarPublic: PlaceMatch[]; otherArchers: number; otherRounds: number; years: ChampYear[]; canSetVenue: boolean; canTakeOwnership: boolean }; myRounds: RoundSummary[]; friends: LocationFriend[]; bowStyles: BowStyleStats[]; bowClasses: BowStyleStats[] }
 
 const summary = (r: any): RoundSummary => ({
   roundId: r.roundId, shootDate: String(r.shootDate).slice(0, 10), targetCount: r.targetCount, classLine: classLineOf(r),
@@ -502,7 +528,7 @@ const bowStats = (b: any, withClass: boolean): BowStyleStats => ({
 export async function locationPage(id: string, year?: number | null): Promise<LocationPage> {
   const j = await authed(t => request('GET', `/api/locations/${id}/page${year ? `?year=${year}` : ''}`, undefined, t))
   return {
-    location: { ...toMap(j.location), canPlace: !!j.location.canPlace, canMove: !!j.location.canMove, canDelete: !!j.location.canDelete, roundsHere: j.location.roundsHere ?? 0, canChangePrivacy: !!j.location.canChangePrivacy,
+    location: { ...toMap(j.location), canPlace: !!j.location.canPlace, canMove: !!j.location.canMove, canDelete: !!j.location.canDelete, canTakeOwnership: !!j.location.canTakeOwnership, roundsHere: j.location.roundsHere ?? 0, canChangePrivacy: !!j.location.canChangePrivacy,
       canMergeIntoPublic: !!j.location.canMergeIntoPublic,
       similarPublic: (j.location.similarPublic ?? []).map(matchFrom),
       otherArchers: j.location.otherArchers ?? 0, otherRounds: j.location.otherRounds ?? 0,

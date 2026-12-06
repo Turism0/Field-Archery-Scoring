@@ -38,7 +38,7 @@ function Screen({ parts, q }: { parts: string[]; q: URLSearchParams }) {
     case 'join': return desktop ? <PhoneOnly /> : <Join code={q.get('code') ?? ''} />
     case 'lobby': return desktop ? <PhoneOnly /> : <Lobby groupId={parts[1]} />
     case 'stats': return <><Stats /></>
-    case 'handicap': return <><Handicaps /></>
+    case 'handicap': return <><Handicaps tab={Number(q.get('tab')) || 0} champs={q.get('champs') ?? undefined} /></>
     case 'equipment': return <><EquipmentScreen /></>
     case 'bow': return <><BowEdit key={parts[1]} id={parts[1]} /></>
     case 'arrows': return <><ArrowsEdit key={parts[1]} id={parts[1]} /></>

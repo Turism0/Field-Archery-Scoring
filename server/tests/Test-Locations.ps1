@@ -214,7 +214,23 @@ try {
         $v = @($r2.Body.venues) | Where-Object { $_.champs -eq 'NATIONALS' -and $_.year -eq 1902 }
         Expect "naming the venue keeps its pin" ($r.Status -eq 200 -and $v.named -and $null -ne $v.latitude) "($($v | ConvertTo-Json -Compress))"
         Call DELETE '/api/championships/venues/NATIONALS/1902' -Token $admin | Out-Null
+
+        # 3.2.48: a championship year in brief (for its venue pin).
+        $r = Call GET '/api/championships/NATIONALS/2019/summary' -Token $A
+        Expect "a championship year's summary" ($r.Status -eq 200 -and $null -ne $r.Body.app -and $r.Body.year -eq 2019) "($($r.Status) $($r.Body | ConvertTo-Json -Compress -Depth 4))"
+        $r = Call GET '/api/championships/NOPE/2019/summary' -Token $A
+        Expect "...only for NATIONALS or 3DS" ($r.Status -eq 404) "($($r.Status))"
     }
+
+    # 3.2.48 (Pete): Admins and the Owner take ownership of a public location.
+    $r = Call POST "/api/locations/$L1/take-ownership" -Token $A
+    Expect "an archer can't take ownership" ($r.Status -eq 403) "($($r.Status))"
+    $p = Call GET "/api/locations/$L1/page" -Token $admin
+    $canTake = $p.Body.location.canTakeOwnership
+    $r = Call POST "/api/locations/$L1/take-ownership" -Token $admin
+    $p2 = Call GET "/api/locations/$L1/page" -Token $admin
+    $pA = Call GET "/api/locations/$L1/page" -Token $A
+    Expect "an Admin takes ownership of a public location" ($canTake -and $r.Status -eq 200 -and -not $p2.Body.location.canTakeOwnership -and $p2.Body.location.canDelete -and -not $pA.Body.location.canDelete) "($($r.Status) $canTake)"
 
     $r = Call PUT "/api/admin/locations/$L1" @{ name = "zz_test Renamed $tag" } -Token $admin
     Expect 'admin renames a location' ($r.Status -eq 200 -and $r.Body.name -eq "zz_test Renamed $tag") "($($r.Status) $($r.Body.message))"

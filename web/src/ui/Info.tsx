@@ -63,9 +63,9 @@ function Trend({ points }: { points: { year: number; win: number; avg: number | 
 }
 
 /** 3.2.35 (Pete): the Handicaps page's Championships tab (was its own Home tile in 3.2.34). */
-export function ChampionshipsTab({ onMultipliers }: { onMultipliers: () => void }) {
+export function ChampionshipsTab({ onMultipliers, initialChamps }: { onMultipliers: () => void; initialChamps?: string }) {
   const [data, retry] = useLoad(championships)
-  const [champs, setChamps] = useState('NATIONALS')
+  const [champs, setChamps] = useState(initialChamps === '3DS' ? '3DS' : 'NATIONALS')
   const [style, setStyle] = useState('')
   const [cls, setCls] = useState('G')
   return <>

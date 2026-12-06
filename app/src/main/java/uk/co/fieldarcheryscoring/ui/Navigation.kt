@@ -77,7 +77,9 @@ fun FieldArcheryNavHost() {
             // Map of shoot locations → a location's page → your scorecard / a friend's scorecard.
             composable("map") {
                 LocationMapScreen(
-                    vm = appViewModel { c, _ -> LocationMapViewModel(c.locationPageRepository, c.accountRepository) },
+                    vm = appViewModel { c, _ -> LocationMapViewModel(c.locationPageRepository, c.accountRepository, c.locationRepository) },
+                    onOpenScorecard = { id -> nav.navigate(scorecardRoute(id)) },   // 3.2.48: from a venue pin
+                    onChampResults = { champs -> nav.navigate("handicap?tab=3&champs=$champs") },
                     onBack = { nav.popBackStack() },
                     onProfile = { nav.navigate("account") },   // 3.2.40: its "Sign in" button
                     // 3.2.45: a championship venue pin opens that year on the championship's page.
@@ -210,8 +212,17 @@ fun FieldArcheryNavHost() {
                 )
             }
             // Handicaps (2.9): personal handicap, class multipliers, and the calculator (2.2.05).
-            composable("handicap") {
+            // 3.2.48: tab and champs open the Results tab on a championship (from a venue pin on the map).
+            composable(
+                "handicap?tab={tab}&champs={champs}",
+                arguments = listOf(
+                    navArgument("tab") { type = NavType.IntType; defaultValue = 0 },
+                    navArgument("champs") { type = NavType.StringType; nullable = true; defaultValue = null },
+                ),
+            ) { entry ->
                 HandicapCalculatorScreen(
+                    initialTab = entry.arguments?.getInt("tab") ?: 0,
+                    initialChamps = entry.arguments?.getString("champs"),
                     vm = appViewModel { c, _ -> HandicapCalculatorViewModel(c.profileRepository, c.handicapRepository, c.roundRepository) },
                     // 3.2.35 (Pete): Championships moved here from Home, as the multipliers are worked out from them.
                     champs = appViewModel { c, _ -> JsonPageViewModel(autoLoad = false) { c.adminRepository.championships() } },

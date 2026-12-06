@@ -7,7 +7,7 @@ import { getModel } from '../data/handicap'
 import { getRound } from '../data/db'
 import * as loc from '../data/locations'
 import { ApiError } from '../data/api'
-import { BOW_STYLES, ROUND_TYPE_NAMES, locationStatus, type AgeGroup, type ArcherClass, type Round } from '../domain/round'
+import { BOW_STYLES, ROUND_TYPE_NAMES, locationStatus, roundTotal, type AgeGroup, type ArcherClass, type Round } from '../domain/round'
 import { multiplier, type HandicapModel } from '../domain/handicap'
 import { deleteLocationWarning, makePrivateWarning } from '../domain/locationPrivacy'
 import { whyMatch, type PlaceMatch } from '../domain/locationMatch'
@@ -252,8 +252,37 @@ export function LocationMap({ pick, place, move = false, venue }: { pick?: strin
       const btn = document.createElement('button'); btn.className = 'tonal'; btn.style.marginTop = '6px'
       btn.textContent = `${v.year} scorecards and stats`
       btn.onclick = () => go(`/location/${v.id}?year=${v.year}`)
-      div.append(btn)
+      // 3.2.48 (Pete): that year's shoot in brief, your scorecards there, and the championship results.
+      const info = document.createElement('div'); info.className = 'sub'; info.style.marginTop = '6px'; info.textContent = 'Loading…'
+      const mine = document.createElement('div')
+      const res = document.createElement('button'); res.className = 'outlined'; res.style.marginTop = '6px'; res.textContent = 'Championship results'
+      res.onclick = () => go(`/handicap?tab=3&champs=${v.champs}`)
+      div.append(info, mine, btn, document.createElement('br'), res)
       m.bindPopup(div)
+      m.on('popupopen', async () => {
+        try {
+          const s = await loc.championshipSummary(v.champs, v.year)
+          if (s.venueName) p.textContent = `Held at ${s.venueName}`
+          const lines = [
+            s.results ? `Published results: ${s.results.entries} entries in ${s.results.classes} classes${s.results.status === 'PLACINGS' ? ' (placings only)' : ''}` : 'Published results: none loaded',
+            s.app.rounds ? `In this app: ${s.app.rounds} round${s.app.rounds === 1 ? '' : 's'} by ${s.app.archers} archer${s.app.archers === 1 ? '' : 's'}${s.app.perTarget != null ? `, average ${s.app.perTarget.toFixed(1)} a target` : ''}` : 'In this app: no rounds yet',
+          ]
+          info.textContent = ''
+          for (const l of lines) { const d = document.createElement('div'); d.textContent = l; info.append(d) }
+        } catch (e) { info.textContent = errorText(e) }
+        const rounds = await loc.myRoundsAt(v.id, v.year).catch(() => [])
+        mine.textContent = ''
+        if (rounds.length) {
+          const h = document.createElement('b'); h.textContent = 'Your scorecards'; h.style.display = 'block'; h.style.marginTop = '6px'; mine.append(h)
+          for (const r of rounds) {
+            const a = document.createElement('button'); a.className = 'plain'; a.style.display = 'block'
+            a.textContent = `${ukDate(r.shootDate)}: ${roundTotal(r)} points, ${r.targetCount} targets`
+            a.onclick = () => go(`/card/${r.id}`)
+            mine.append(a)
+          }
+          btn.textContent = `Your stats and scorecards for ${v.year}`
+        }
+      })
     }
     const all: [number, number][] = [...list.map(l => [l.latitude, l.longitude] as [number, number]), ...shownPins.map(v => [v.latitude, v.longitude] as [number, number])]
     const moving = venueTitle ? pins?.find(v => v.champs === venueChamps && v.year === venueYear) : undefined
@@ -400,6 +429,11 @@ export function LocationPageScreen({ id, startYear = null }: { id: string; start
           {p.location.canChangePrivacy ? <PrivacyCard page={p} id={id} onChanged={retry} />
             : p.location.isPrivate ? <span class="chip" style="align-self:flex-start">🔒 {p.location.othersPrivate ? `${p.location.createdBy ? `${p.location.createdBy}'s` : "Someone else's"} private location: other archers can't see it` : "Private: other archers can't see it"}</span>
             : p.location.createdBy && <span class="sub">Named by {p.location.createdBy}</span>}
+          {/* 3.2.48 (Pete): Admins and the Owner can take ownership of someone else's public location. */}
+          {p.location.canTakeOwnership && <button class="outlined" style="align-self:flex-start" onClick={async () => {
+            if (!confirm(`Take ownership of ${p.location.name}? You become the archer who named it, so you can put it on the map, make it private or delete it. ${p.location.createdBy ?? 'Whoever named it'} can't any more.`)) return
+            try { await loc.takeOwnership(id); toast("It's yours now."); retry() } catch (e) { toast(errorText(e)) }
+          }}>Take ownership</button>}
           {p.location.championship && <ChampionshipCard page={p} year={year} onYear={setYear} onChanged={retry} />}
           {!loc.hasPin(p.location) && !p.location.championship && <Card title="No map pin" sub="This shoot is known by its name only, so it isn't on the map.">
             {p.location.canPlace && <button class="tonal" style="align-self:flex-start" onClick={() => go(`/map?place=${p.location.id}`)}>📍 Put it on the map</button>}

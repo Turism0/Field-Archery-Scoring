@@ -107,6 +107,7 @@ public static class LocationEndpoints
         locations.MapGet("/{locationId:guid}/merge-targets", MergeTargets);   // 3.2.32
         locations.MapPost("/{locationId:guid}/merge-into", MergeInto);       // 3.2.32
         locations.MapPost("/{locationId:guid}/not-same", NotSame);           // 3.2.33
+        locations.MapPost("/{locationId:guid}/take-ownership", TakeOwnership);   // 3.2.48
 
         var admin = app.MapGroup("/api/admin/locations").RequireAuthorization();
         admin.MapGet("/", AdminList);
@@ -285,6 +286,28 @@ public static class LocationEndpoints
     }
 
     private sealed record PlaceRow(string Name, decimal? Latitude, bool IsPrivate, Guid? CreatedById, string? Championship);
+
+    /// <summary>
+    /// 3.2.48 (Pete): an Admin or the Owner takes ownership of a public location – they become the archer who named it,
+    /// with the creator's rights (put it on the map, make it private, delete it); whoever had it loses them.
+    /// Not a private location or a championship. → { locationId, name }
+    /// </summary>
+    private static async Task<IResult> TakeOwnership(Guid locationId, ClaimsPrincipal user, Db db, CancellationToken ct)
+    {
+        if (!user.IsAdmin()) return Error(403, "not_admin", "Only an Admin can take ownership of a location.");
+        await using var conn = await db.OpenAsync(ct);
+        var loc = await conn.QuerySingleOrDefaultAsync<PlaceRow>(new CommandDefinition(
+            "SELECT Name, Latitude, IsPrivate, CreatedById, Championship FROM dbo.ShootLocation WHERE LocationId = @locationId AND MergedIntoId IS NULL;",
+            new { locationId }, cancellationToken: ct));
+        if (loc is null || (loc.IsPrivate && loc.CreatedById != user.ArcherId()))
+            return Error(404, "no_such_location", "There's no location with that id (or it was merged into another).");
+        if (loc.Championship is not null) return ChampionshipFixed();
+        if (loc.IsPrivate) return Error(409, "private", "Only a public location's ownership can be taken.");
+        await conn.ExecuteAsync(new CommandDefinition(
+            "UPDATE dbo.ShootLocation SET CreatedById = @me WHERE LocationId = @locationId AND IsPrivate = 0;",
+            new { locationId, me = user.ArcherId() }, cancellationToken: ct));
+        return Results.Ok(new { locationId, name = loc.Name });
+    }
 
     /// <summary>3.2.42: a championship location (NATIONALS / 3DS), or false.</summary>
     public static async Task<bool> IsChampionshipAsync(SqlConnection conn, Guid locationId, System.Data.IDbTransaction? tx, CancellationToken ct) =>

@@ -155,7 +155,7 @@ private data class ClassRow(val year: Int, val style: String, val cls: String, v
  */
 /** 3.2.35 (Pete): the Handicaps screen's Championships tab (was its own Home tile in 3.2.34). */
 @Composable
-fun ChampionshipsTab(vm: JsonPageViewModel, onMultipliers: () -> Unit) {
+fun ChampionshipsTab(vm: JsonPageViewModel, onMultipliers: () -> Unit, initialChamps: String? = null) {
     androidx.compose.runtime.LaunchedEffect(Unit) { vm.loadOnce() }
     val page by vm.page.collectAsState()
     Text("Championships", style = MaterialTheme.typography.titleLarge)
@@ -171,13 +171,13 @@ fun ChampionshipsTab(vm: JsonPageViewModel, onMultipliers: () -> Unit) {
             Text(p.message, color = MaterialTheme.colorScheme.error)
             FilledTonalButton(onClick = vm::load) { Text("Try again") }
         }
-        is Load.Ready -> ChampionshipsStats(p.value)
+        is Load.Ready -> ChampionshipsStats(p.value, initialChamps)
     }
 }
 
 @Composable
-private fun ChampionshipsStats(j: JSONObject) {
-    var champs by rememberSaveable { mutableStateOf("NATIONALS") }
+private fun ChampionshipsStats(j: JSONObject, initialChamps: String? = null) {
+    var champs by rememberSaveable { mutableStateOf(initialChamps ?: "NATIONALS") }
     var style by rememberSaveable { mutableStateOf("") }
     var cls by rememberSaveable { mutableStateOf("G") }
     val events = j.optJSONArray("events")?.objects().orEmpty().filter { it.optString("champs") == champs }

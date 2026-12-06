@@ -264,6 +264,23 @@ fun LocationPageScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
+                        // 3.2.48 (Pete): Admins and the Owner can take ownership of someone else's public location.
+                        if (data.location.canTakeOwnership) {
+                            item(key = "takeOwnership") {
+                                var ask by remember { mutableStateOf(false) }
+                                OutlinedButton(onClick = { ask = true }, enabled = !privacyBusy) { Text("Take ownership") }
+                                if (ask) AlertDialog(
+                                    onDismissRequest = { ask = false },
+                                    title = { Text("Take ownership?") },
+                                    text = {
+                                        Text("You become the archer who named ${data.location.name}, so you can put it on the map, make it " +
+                                            "private or delete it. ${data.location.createdBy ?: "Whoever named it"} can't any more.")
+                                    },
+                                    confirmButton = { TextButton(onClick = { ask = false; vm.takeOwnership() }) { Text("Take ownership") } },
+                                    dismissButton = { TextButton(onClick = { ask = false }) { Text("Cancel") } },
+                                )
+                            }
+                        }
 
                         // 3.2.42 (Pete): a championship – held somewhere different each year.
                         if (data.location.championship != null) {

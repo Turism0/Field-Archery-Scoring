@@ -825,6 +825,37 @@ class LocationMapViewModel(
         }
     }
 
+    // ---- 3.2.48 (Pete): a championship venue pin tapped – that year's shoot in brief, and your rounds there ----
+
+    data class VenueInfo(
+        val location: MapLocation,
+        val summary: Load<uk.co.fieldarcheryscoring.data.ChampSummary>,
+        val mine: List<uk.co.fieldarcheryscoring.data.local.RoundEntity>,
+    )
+    private val _venue = MutableStateFlow<VenueInfo?>(null)
+    val venue: StateFlow<VenueInfo?> = _venue.asStateFlow()
+
+    fun openVenue(loc: MapLocation) {
+        val champs = loc.championship ?: return
+        val year = loc.venueYear ?: return
+        _venue.value = VenueInfo(loc, Load.Loading, emptyList())
+        viewModelScope.launch {
+            val mine = runCatching { locationsRepo?.myRoundsAt(loc.id, year) }.getOrNull().orEmpty()
+            _venue.value = _venue.value?.takeIf { it.location == loc }?.copy(mine = mine)
+        }
+        viewModelScope.launch {
+            val s = try {
+                Load.Ready(repo.championshipSummary(champs, year))
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                Load.Failed(e.friendlyMessage())
+            }
+            _venue.value = _venue.value?.takeIf { it.location == loc }?.copy(summary = s)
+        }
+    }
+
+    fun closeVenue() { _venue.value = null }
+
     /** 3.2.45: moves a championship year's venue pin to the point tapped, then [onDone]. */
     fun moveVenuePin(champs: String, year: Int, lat: Double, lon: Double, onDone: () -> Unit) {
         viewModelScope.launch {
@@ -996,6 +1027,23 @@ class LocationPageViewModel(private val repo: LocationPageRepository, saved: Sav
                 repo.notSame(locationId, shown.map { it.id })
                 _message.value = if (shown.size == 1) "OK, ${shown[0].name} won't be suggested again." else "OK, they won't be suggested again."
                 load()
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                _message.value = e.friendlyMessage()
+            } finally {
+                _privacyBusy.value = false
+            }
+        }
+    }
+
+    // ---- 3.2.48 (Pete): Admins and the Owner take ownership of a public location ----
+
+    fun takeOwnership() {
+        viewModelScope.launch {
+            _privacyBusy.value = true
+            try {
+                repo.takeOwnership(locationId)
+                _message.value = "It's yours now."
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 _message.value = e.friendlyMessage()

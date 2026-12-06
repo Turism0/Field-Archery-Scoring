@@ -4,6 +4,13 @@ Android app for scoring field archery rounds (Big Game and Woodsman). Works full
 
 **Stack:** Kotlin, Jetpack Compose (Material 3), Room (SQLite), Navigation Compose, WorkManager, osmdroid (OpenStreetMap). minSdk 26, targetSdk 36, compileSdk 36. AGP 9.5.2 (built-in Kotlin 2.4), Gradle 9.6, KSP 2.3, Room 2.8.
 
+## Version 3.2.48
+
+- **3.2.48 (API, app and web app; no SQL): championship venue pins and taking ownership (Pete).**
+  - Tapping a Nationals or 3Ds venue pin on the map shows that year's shoot in brief: where it was held, the published results (entries and classes, if loaded) and the rounds scored in the app there that year (rounds, archers, average a target). It lists your own scorecards there (tap to open one), links to your stats and scorecards for that year (the championship's page) and to the Championship results (Handicaps → Results on that championship).
+  - Admins and the Owner can **Take ownership** of someone else's public location on its page: they become the archer who named it (put it on the map, make it private, delete it); whoever named it loses those rights. Not private locations or championships.
+  - API: GET /api/championships/{champs}/{year}/summary; POST /api/locations/{id}/take-ownership (Admins); the location page has canTakeOwnership. Test-Locations checks both.
+
 ## Version 3.2.47
 
 - **3.2.47 (API and web app only; the Android app stays 3.2.46; no SQL): championship venues fixed.** Since 3.2.45 the venues (`/api/championships/venues`) and the championships' pages failed with a server error, so no venue pins showed. The venues are now read by column name (a class rather than a record matched by constructor). If reading them ever fails again, the Owner gets the actual error in the reply.

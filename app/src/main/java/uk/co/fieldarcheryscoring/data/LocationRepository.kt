@@ -223,6 +223,10 @@ class LocationRepository(
         }
     }
 
+    /** 3.2.48: your own finished rounds at [locationId] in [year] (a championship's venue pin), newest first. */
+    suspend fun myRoundsAt(locationId: String, year: Int): List<uk.co.fieldarcheryscoring.data.local.RoundEntity> =
+        dao.ownFinishedRounds().filter { it.locationId == locationId && it.shootDate.year == year }.sortedByDescending { it.shootDate }
+
     /** "Not here?": locations within [radiusMetres] of the round's position, nearest first. */
     suspend fun nearby(roundId: String, radiusMetres: Int = NOT_HERE_RADIUS): List<NearbyLocation> = nearbyOrCached(roundId, radiusMetres).first
 

@@ -37,6 +37,42 @@ public static class ChampionshipEndpoints
         app.MapDelete("/api/championships/venues/{champs}/{year:int}", ClearVenue).RequireAuthorization();
         app.MapPost("/api/championships/venues/{champs}/{year:int}/pin", PlacePin).RequireAuthorization();   // 3.2.45
         app.MapPut("/api/championships/venues/{champs}/{year:int}/pin", MovePin).RequireAuthorization();
+        app.MapGet("/api/championships/{champs}/{year:int}/summary", Summary).RequireAuthorization();   // 3.2.48
+    }
+
+    private sealed class ResultsRow { public string Status { get; set; } = ""; public int Entries { get; set; } public int Classes { get; set; } }
+    private sealed class AppRow { public int Rounds { get; set; } public int Archers { get; set; } public double? PerTarget { get; set; } }
+
+    /// <summary>
+    /// 3.2.48 (Pete): one year's championship in brief, for its venue pin on the map –
+    /// { champs, year, venue, results: { status, entries, classes } (null: none loaded), app: { rounds, archers, perTarget } }.
+    /// results are the published NFAS results; app is finished rounds scored in this app at the championship's location
+    /// that year (perTarget: the average score per target). Statistics only.
+    /// </summary>
+    private static async Task<IResult> Summary(string champs, int year, ClaimsPrincipal user, Db db, CancellationToken ct)
+    {
+        champs = champs.ToUpperInvariant();
+        if (champs is not ("NATIONALS" or "3DS")) return Error(404, "no_such_championship", "That isn't a championship (NATIONALS or 3DS).");
+        await using var conn = await db.OpenAsync(ct);
+        var results = await conn.QuerySingleOrDefaultAsync<ResultsRow>(new CommandDefinition("""
+            SELECT e.Status, (SELECT COUNT(*) FROM dbo.ChampResult r WHERE r.EventId = e.EventId) AS Entries,
+                   (SELECT COUNT(*) FROM (SELECT DISTINCT r.Style, r.Class FROM dbo.ChampResult r WHERE r.EventId = e.EventId) c) AS Classes
+            FROM dbo.ChampEvent e WHERE e.Champs = @champs AND e.[Year] = @year AND e.Status <> 'NONE';
+            """, new { champs, year }, cancellationToken: ct));
+        var app = await conn.QuerySingleAsync<AppRow>(new CommandDefinition("""
+            SELECT COUNT(*) AS Rounds, COUNT(DISTINCT r.ArcherId) AS Archers,
+                   AVG(CAST(r.TotalPoints AS float) / NULLIF(r.TargetCount, 0)) AS PerTarget
+            FROM dbo.Round r JOIN dbo.ShootLocation l ON l.LocationId = r.LocationId AND l.Championship = @champs
+            WHERE r.Status = 'COMPLETED' AND r.IsDeleted = 0 AND YEAR(r.ShootDate) = @year;
+            """, new { champs, year }, cancellationToken: ct));
+        var venue = (await VenuesAsync(conn, champs, ct)).FirstOrDefault(v => v.Year == year);
+        return Results.Ok(new
+        {
+            champs, year,
+            venue = venue?.Json(user),
+            results = results is null ? null : new { status = results.Status, entries = results.Entries, classes = results.Classes },
+            app = new { rounds = app.Rounds, archers = app.Archers, perTarget = app.PerTarget is { } p ? Math.Round(p, 1) : (double?)null },
+        });
     }
 
     /// <summary>[Name] null: only a pin so far (3.2.45). [Latitude] / [Longitude]: the venue's own pin; [PinById] who placed it.</summary>

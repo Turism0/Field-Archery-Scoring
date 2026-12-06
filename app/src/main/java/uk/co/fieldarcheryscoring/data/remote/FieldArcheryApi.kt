@@ -361,6 +361,14 @@ class FieldArcheryApi(
     suspend fun placeChampionshipPin(token: String, champs: String, year: Int, lat: Double, lon: Double): JSONObject =
         request("POST", "/api/championships/venues/$champs/$year/pin", JSONObject().put("latitude", lat).put("longitude", lon), token)
 
+    /** 3.2.48: one year's championship in brief (its venue pin): venue, published results, rounds scored in the app. */
+    suspend fun championshipSummary(token: String, champs: String, year: Int): JSONObject =
+        request("GET", "/api/championships/$champs/$year/summary", body = null, token = token)
+
+    /** 3.2.48: an Admin or the Owner takes ownership of a public location (becomes the archer who named it). */
+    suspend fun takeLocationOwnership(token: String, locationId: String): JSONObject =
+        request("POST", "/api/locations/$locationId/take-ownership", JSONObject(), token)
+
     /** 3.2.45: moves a venue's pin (whoever placed it, Admins and the Owner) → the venue. */
     suspend fun moveChampionshipPin(token: String, champs: String, year: Int, lat: Double, lon: Double): JSONObject =
         request("PUT", "/api/championships/venues/$champs/$year/pin", JSONObject().put("latitude", lat).put("longitude", lon), token)

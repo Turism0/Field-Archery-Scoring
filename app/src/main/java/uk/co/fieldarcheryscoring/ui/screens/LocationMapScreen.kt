@@ -116,6 +116,9 @@ fun LocationMapScreen(
     /** 3.2.45 (Pete): move a championship year's venue pin (NATIONALS or 3DS, and the year) where the archer taps. */
     venueChamps: String? = null,
     venueYear: Int? = null,
+    /** 3.2.48 (Pete): from a championship venue pin's sheet – one of your scorecards there, and the championship results. */
+    onOpenScorecard: (roundId: String) -> Unit = {},
+    onChampResults: (champs: String) -> Unit = {},
 ) {
     val movingVenue = venueChamps != null && venueYear != null
     val venueTitle = if (movingVenue) "${uk.co.fieldarcheryscoring.data.Championships.champsName(venueChamps!!)} $venueYear" else null
@@ -209,7 +212,8 @@ fun LocationMapScreen(
                             }
                         }
                         LocationMap(
-                            shown, onOpenLocation, pickMode,
+                            // 3.2.48: a championship venue pin opens that year's shoot in brief (not straight to its page).
+                            shown, { loc -> if (loc.venueYear != null && !pickMode) vm.openVenue(loc) else onOpenLocation(loc) }, pickMode,
                             onMapTap = if ((pickMode && roundId != null) || placing || placingOne) { lat, lon -> newAt = lat to lon } else null,
                         )
                         if (filtering) {
@@ -356,6 +360,15 @@ fun LocationMapScreen(
         }
     }
 
+    vm.venue.collectAsStateWithLifecycle().value?.let { v ->
+        VenueSheet(
+            v, onDismiss = vm::closeVenue,
+            onPage = { vm.closeVenue(); onOpenLocation(v.location) },
+            onScorecard = { id -> vm.closeVenue(); onOpenScorecard(id) },
+            onResults = { vm.closeVenue(); v.location.championship?.let(onChampResults) },
+        )
+    }
+
     val point = newAt
     if (point != null && movingVenue) {
         AlertDialog(
@@ -409,6 +422,59 @@ fun LocationMapScreen(
             similar = similar,
             onAnyway = { name, private -> vm.createNew(name, point.first, point.second, private, check = false) { newAt = null; placing = false } },
         )
+    }
+}
+
+/** 3.2.48 (Pete): a championship venue pin – that year's shoot in brief, your scorecards there, and links on. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun VenueSheet(
+    v: LocationMapViewModel.VenueInfo,
+    onDismiss: () -> Unit,
+    onPage: () -> Unit,
+    onScorecard: (String) -> Unit,
+    onResults: () -> Unit,
+) {
+    val year = v.location.venueYear
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(v.location.name, style = MaterialTheme.typography.headlineSmall)
+            val s = (v.summary as? Load.Ready)?.value
+            Text((s?.venueName ?: v.location.venueName)?.let { "Held at $it" } ?: "Venue not named yet",
+                style = MaterialTheme.typography.bodyLarge)
+            when (val sum = v.summary) {
+                Load.Loading -> CircularProgressIndicator(Modifier.size(24.dp))
+                is Load.Failed -> Text(sum.message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                is Load.Ready -> {
+                    val r = sum.value
+                    Text("Published results", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        if (r.entries == null) "None loaded for $year."
+                        else "${r.entries} entries in ${r.classes} classes" + if (r.resultsStatus == "PLACINGS") " (placings only)" else "",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text("Scored in this app", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        if (r.rounds == 0) "No rounds yet."
+                        else "${r.rounds} round${if (r.rounds == 1) "" else "s"} by ${r.archers} archer${if (r.archers == 1) "" else "s"}" +
+                            (r.perTarget?.let { " · average ${String.format(java.util.Locale.UK, "%.1f", it)} a target" } ?: ""),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+            if (v.mine.isNotEmpty()) {
+                Text("Your scorecards", style = MaterialTheme.typography.titleSmall)
+                v.mine.forEach { r ->
+                    ListItem(
+                        headlineContent = { Text("${r.totalPoints} points · ${r.targetCount} targets") },
+                        supportingContent = { Text(r.shootDate.format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.UK))) },
+                        modifier = Modifier.clickable { onScorecard(r.id) },
+                    )
+                }
+            }
+            FilledTonalButton(onClick = onPage) { Text(if (v.mine.isNotEmpty()) "Your stats and scorecards for $year" else "Scorecards and stats for $year") }
+            TextButton(onClick = onResults) { Text("Championship results") }
+        }
     }
 }
 

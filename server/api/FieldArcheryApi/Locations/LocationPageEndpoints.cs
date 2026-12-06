@@ -283,7 +283,9 @@ public static class LocationPageEndpoints
                 // API 3.2.16: the archer who named it, or the Owner, can delete it; roundsHere (everyone's, not deleted)
                 // is for the warning.
                 // 3.2.31: someone else's private location is view-only for the Owner on its page.
-                canDelete = (mine || user.IsOwner()) && !champ,   // 3.2.38 (Pete): the Owner can delete anyone's private location too
+                canDelete = (mine || user.IsOwner()) && !champ,
+                // 3.2.48 (Pete): Admins and the Owner can take ownership of someone else's (or nobody's) public location.
+                canTakeOwnership = user.IsAdmin() && !loc.IsPrivate && !champ && !mine,   // 3.2.38 (Pete): the Owner can delete anyone's private location too
                 othersPrivate = loc.IsPrivate && !mine,
                 // 3.2.37 (Pete): whose it is, for the Owner looking at someone else's private location.
                 // 3.2.41 (Pete): and who named a public location, for Admins and the Owner.
