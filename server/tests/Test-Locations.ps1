@@ -143,8 +143,8 @@ try {
     # 3.2.41 (Pete): on the map and a location's page, Admins (and the Owner) see who named a public location; archers don't.
     $r = Call GET '/api/locations/map' -Token $A
     $mine = @($r.Body.locations) | Where-Object { $_.locationId -eq $L1 }
-    $r2 = Call GET '/api/locations/map' -Token $admin
-    $theirs = @($r2.Body.locations) | Where-Object { $_.locationId -eq $L1 }
+    $other2 = Call GET '/api/locations/map' -Token $admin
+    $theirs = @($other2.Body.locations) | Where-Object { $_.locationId -eq $L1 }
     Expect 'map: only Admins see who named a public location' ($r.Status -eq 200 -and $mine -and -not $mine.createdBy -and $theirs.createdBy -eq $name) "($($mine.createdBy), $($theirs.createdBy))"
     $p1 = Call GET "/api/locations/$L1/page" -Token $A
     $p2 = Call GET "/api/locations/$L1/page" -Token $admin
@@ -187,8 +187,8 @@ try {
         $y = @($p.Body.location.years) | Where-Object { $_.year -eq 1901 }
         Expect "the championship's page lists the year with its venue" ($p.Status -eq 200 -and $y.venue.locationId -eq $L1 -and $p.Body.location.canSetVenue) "($($p.Status))"
         $r = Call DELETE '/api/championships/venues/NATIONALS/1901' -Token $admin
-        $r2 = Call GET '/api/championships/venues' -Token $A
-        Expect "an Admin clears a venue" ($r.Status -eq 204 -and -not (@($r2.Body.venues) | Where-Object { $_.year -eq 1901 })) "($($r.Status))"
+        $other2 = Call GET '/api/championships/venues' -Token $A
+        Expect "an Admin clears a venue" ($r.Status -eq 204 -and -not (@($other2.Body.venues) | Where-Object { $_.year -eq 1901 })) "($($r.Status))"
 
         # 3.2.45: a venue's pin from an archer's GPS, only when nothing's set for that year (1902: a test year nobody uses).
         # 3.2.49: archers can only start this year's pin from a round; the test years here are placed by the Admin.
@@ -207,8 +207,8 @@ try {
         $r = Call PUT '/api/championships/venues/NATIONALS/1902/pin' @{ latitude = $lat; longitude = $lon } -Token $admin
         Expect "an Admin moves it" ($r.Status -eq 200) "($($r.Status))"
         $r = Call PUT '/api/championships/venues/NATIONALS/1902' @{ name = "zz_test Venue $tag" } -Token $admin
-        $r2 = Call GET '/api/championships/venues' -Token $A
-        $v = @($r2.Body.venues) | Where-Object { $_.champs -eq 'NATIONALS' -and $_.year -eq 1902 }
+        $other2 = Call GET '/api/championships/venues' -Token $A
+        $v = @($other2.Body.venues) | Where-Object { $_.champs -eq 'NATIONALS' -and $_.year -eq 1902 }
         Expect "naming the venue keeps its pin" ($r.Status -eq 200 -and $v.named -and $null -ne $v.latitude) "($($v | ConvertTo-Json -Compress))"
         Call DELETE '/api/championships/venues/NATIONALS/1902' -Token $admin | Out-Null
 
