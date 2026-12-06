@@ -17,6 +17,7 @@ Android app for scoring field archery rounds (Big Game and Woodsman). Works full
   - A round sent to a friend keeps its live group only if both archers are in that group. An uploaded round drops a bow or arrows that belong to another archer.
   - Tests: Test-Groups waits 3 minutes before taking over (the host must be quiet); Test-Security checks the location, pin, lock-out and limit rules.
   - Test fix (7 Dec, tests only): Test-Locations' two merge checks failed because `$r2` (a venues reply, since 3.2.41) overwrote the round id `$R2` – PowerShell names ignore case. Renamed; the API was fine.
+  - Also: the "JSON is truncated" warning in Test-Locations came from building the details text for the championship page check (ConvertTo-Json's default depth of 2); it now uses -Depth 6. Nothing was wrong.
 
 ## Version 3.2.48
 

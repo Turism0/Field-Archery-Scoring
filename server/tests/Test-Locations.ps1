@@ -169,7 +169,7 @@ try {
         $withChamp = @($r.Body.pairs) | Where-Object { $_.a.locationId -in $NAT, $tds.locationId -or $_.b.locationId -in $NAT, $tds.locationId }
         Expect "championships are never possible duplicates" ($r.Status -eq 200 -and -not $withChamp) "($(@($withChamp).Count))"
         $p = Call GET "/api/locations/$NAT/page" -Token $A
-        Expect "a championship's page: no pin, can't be placed or deleted" ($p.Status -eq 200 -and $p.Body.location.championship -eq 'NATIONALS' -and -not $p.Body.location.canPlace -and -not $p.Body.location.canDelete -and -not $p.Body.location.canSetVenue) "($($p.Body.location | ConvertTo-Json -Compress))"
+        Expect "a championship's page: no pin, can't be placed or deleted" ($p.Status -eq 200 -and $p.Body.location.championship -eq 'NATIONALS' -and -not $p.Body.location.canPlace -and -not $p.Body.location.canDelete -and -not $p.Body.location.canSetVenue) "($($p.Body.location | ConvertTo-Json -Compress -Depth 6))"
 
         # Venues: Admins and the Owner set where each year's championship was held (1901: a test year nobody uses).
         $r = Call PUT '/api/championships/venues/NATIONALS/1901' @{ name = "zz_test Venue $tag" } -Token $A
