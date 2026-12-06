@@ -152,6 +152,7 @@ export function Lobby({ groupId }: { groupId: string }) {
           <div>Waiting for the host to start. Your phone opens scoring by itself.</div>
           <button class="outlined" disabled={busy} onClick={() => setAsk('cancel')}>Leave the group</button>
           {live.canTakeOver(s) && <button disabled={busy} onClick={() => setAsk('takeover')}>Host's phone gone? Take over as host</button>}
+          {s.hostQuiet && <div class="sub err">The host's phone hasn't been in touch for a while. If it's gone, someone on the Android app can take over as host.</div>}
         </>}
       </main>
       {naming?.archerId && <NameArcherDialog username={naming.name} current={names[naming.archerId] ?? null}

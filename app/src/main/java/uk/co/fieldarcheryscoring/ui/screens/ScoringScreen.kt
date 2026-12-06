@@ -379,6 +379,16 @@ fun ScoringScreen(
     if (showDisplay) DisplayOptionsDialog(display, inGroup, onChange = vm::setDisplay, onDismiss = { showDisplay = false })
 
     if (confirmTakeOver) TakeOverDialog(onConfirm = { confirmTakeOver = false; vm.takeOver() }, onDismiss = { confirmTakeOver = false })
+    // 3.2.50 (Pete): asked when the host's phone has gone quiet (once per host; the menu still has Take over as host).
+    var quietAnswered by rememberSaveable { mutableStateOf<String?>(null) }
+    val quietHost = hostMemberId(live?.state)
+    if (live?.hostQuiet == true && quietHost != null && quietAnswered != quietHost) {
+        HostGoneDialog(
+            hostName = live?.state?.nameOf(quietHost),
+            onTakeOver = { quietAnswered = quietHost; vm.takeOver() },
+            onDismiss = { quietAnswered = quietHost },
+        )
+    }
 
     // Double / 3+ scorers with no signal and no phones in range (2.3): compare five targets by hand.
     // Or by QR (2.8): show this phone's QR for the other scorer, or scan theirs.
@@ -836,6 +846,30 @@ fun TakeOverDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
+
+/**
+ * 3.2.50 (Pete): the host's phone hasn't been in touch with the server for 30 seconds. Every Android phone in the group
+ * is asked; the first to take over becomes the host (the server only lets one). Shared with the lobby.
+ */
+@Composable
+fun HostGoneDialog(hostName: String?, onTakeOver: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("The host's phone has gone quiet") },
+        text = {
+            Text(
+                "${hostName ?: "The host"}'s phone hasn't been in touch for 30 seconds. If it's stopped working, take " +
+                    "over as host so the group can carry on: the first phone to take over becomes the host. The host " +
+                    "can join again with the code on any phone to get their card back.",
+            )
+        },
+        confirmButton = { TextButton(onClick = onTakeOver) { Text("Take over") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Not now") } },
+    )
+}
+
+/** The host's member id in a live group, or null. */
+fun hostMemberId(s: uk.co.fieldarcheryscoring.data.LiveGroupState?): String? = s?.members?.firstOrNull { it.kind == "HOST" }?.memberId
 
 /** Five targets to compare aloud with the other scorer when the phones can't reach each other (2.3, Pete). */
 @Composable

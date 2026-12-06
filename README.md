@@ -4,6 +4,15 @@ Android app for scoring field archery rounds (Big Game and Woodsman). Works full
 
 **Stack:** Kotlin, Jetpack Compose (Material 3), Room (SQLite), Navigation Compose, WorkManager, osmdroid (OpenStreetMap). minSdk 26, targetSdk 36, compileSdk 36. AGP 9.5.2 (built-in Kotlin 2.4), Gradle 9.6, KSP 2.3, Room 2.8.
 
+## Version 3.2.50
+
+- **3.2.50 (API, app and web app; no SQL): taking over as host, and only the Android app hosts (Pete).**
+  - **Only the Android app hosts live groups.** A browser stops when the phone's screen locks, so nobody could tell a sleeping web host from a dead phone. The web app can still score a group on one phone, and join live groups with the code; New round no longer offers "Live group" there (it points to Join). The server refuses to make a group, or take over, from the web app (403 `web_cannot_host`); groups a web host already had can still be finished.
+  - **The host's phone checks in every 10 seconds**, even with the screen off (other phones stay at 30 seconds with the screen off).
+  - **When the host's phone has been out of touch for 30 seconds** (was 3 minutes in 3.2.49), every Android phone in the group gets a popup: "The host's phone has gone quiet" with **Take over** / **Not now**, and the background notification says so too. The first phone to take over becomes the host: with signal the server now decides before the phone switches, so only one can. With no signal, taking over works on the phones as before and the server is told later. Web phones in the group see a note that someone on the Android app can take over.
+  - Hosts still on an Android app before 3.2.50 check in only every 30 seconds with the screen off, so their groups wait 75 seconds instead.
+  - API: the group has `hostQuiet` (for the other members). Tests: Test-Groups waits 35 seconds and checks `hostQuiet`; Test-GroupApps checks the web app can't host or take over, and that nobody can while the host is in touch.
+
 ## Version 3.2.49
 
 - **3.2.49 (API, app and web app; no SQL): security review fixes (Pete asked for a security review, then for all ten fixes).**

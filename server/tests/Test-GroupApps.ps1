@@ -69,6 +69,19 @@ Expect "the web archer is 'web'" ($m["JOINED:$($W.Id)"].app -eq 'web') "(got '$(
 Expect 'the archer with no header is unknown' ($null -eq $m["JOINED:$($N.Id)"].app) "(got '$($m["JOINED:$($N.Id)"].app)')"
 Expect 'the guest has no app' ($null -eq $m['GUEST:Sam'].app) "(got '$($m['GUEST:Sam'].app)')"
 
+# 3.2.50 (Pete): only the Android app hosts; the web app joins.
+$code2 = -join (1..6 | ForEach-Object { $alphabet[(Get-Random -Maximum $alphabet.Length)] })
+$webGroup = @{ code = $code2; method = 'SINGLE'; roundType = 'BIG_GAME'; targetCount = 2; shootDate = (Get-Date).ToString('yyyy-MM-dd')
+               status = 'OPEN'; members = @(@{ memberId = [guid]::NewGuid().ToString(); kind = 'HOST'; archerClass = 'G'; ageGroup = 'ADULT'; bowStyle = 'LB' }) }
+$r = Call PUT "/api/groups/$([guid]::NewGuid())" $webGroup -Token $W.Token -App 'web/3.2.50'
+Expect 'the web app can''t make a live group (3.2.50)' ($r.Status -eq 403 -and $r.Body.error -eq 'web_cannot_host') "($($r.Status) $($r.Body.error))"
+$r = Call POST "/api/groups/$groupId/host" -Token $W.Token -App 'web/3.2.50'
+Expect '...or take over as host' ($r.Status -eq 403 -and $r.Body.error -eq 'web_cannot_host') "($($r.Status) $($r.Body.error))"
+$r = Call POST "/api/groups/$groupId/host" -Token $N.Token
+Expect 'nobody takes over while the host''s phone is in touch' ($r.Status -eq 409 -and $r.Body.error -eq 'host_still_here') "($($r.Status) $($r.Body.error))"
+$r = Call GET "/api/groups/$groupId" -Token $W.Token -App 'web/3.2.50'
+Expect '...and the others aren''t asked to (hostQuiet false)' ($r.Status -eq 200 -and $r.Body.hostQuiet -eq $false) "($($r.Status) $($r.Body.hostQuiet))"
+
 Write-Host ''
 if ($script:problems -eq 0) { Write-Host 'All group app tests passed.' -ForegroundColor Green }
 else { Write-Host "$($script:problems) problem(s)." -ForegroundColor Red }

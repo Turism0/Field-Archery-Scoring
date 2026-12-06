@@ -80,21 +80,43 @@ public static class GroupEndpoints
 
     // ---- 3.2.49: when the host's phone last called (kept in memory; after a restart, counted from the restart) ----------
 
-    /// <summary>How long the host's phone must have been quiet before a joined archer can take over.</summary>
-    public static readonly TimeSpan HostQuietNeeded = TimeSpan.FromMinutes(3);
+    /// <summary>
+    /// How long the host's phone must have been quiet before a joined archer can take over. 3.2.50: the Android host
+    /// checks in at least every 10 seconds, even with the screen off, so this is three missed check-ins.
+    /// </summary>
+    public static readonly TimeSpan HostQuietNeeded = TimeSpan.FromSeconds(30);   // 3.2.50 (Pete): was 3 minutes
     private static readonly DateTime Started = DateTime.UtcNow;
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, DateTime> HostCalls = new();
+    /// <summary>3.2.50: the host's Android app version (versionCode), when its phone said.</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, int> HostAndroid = new();
 
-    private static void HostSeen(Guid groupId)
+    /// <summary>3.2.50: the first Android app (versionCode) whose host checks in every 10 s with the screen off.</summary>
+    public const int FastCheckInAndroid = 110;
+
+    private const string WebCannotHost =
+        "Live groups are hosted from the Android app: a browser stops when the phone's screen locks. You can still join one with its code.";
+
+    /// <summary>The host's phone called ([request]: what app, if known).</summary>
+    private static void HostSeen(Guid groupId, HttpRequest? request = null)
     {
         var now = DateTime.UtcNow;
         HostCalls[groupId] = now;
+        var sent = request?.Headers[AppVersionCheck.Header].ToString() ?? "";
+        if (sent.StartsWith("android/", StringComparison.OrdinalIgnoreCase) && int.TryParse(sent[8..], out var code)) HostAndroid[groupId] = code;
         if (HostCalls.Count > 5_000)   // groups last a day at most
-            foreach (var (id, at) in HostCalls) if (now - at > TimeSpan.FromDays(2)) HostCalls.TryRemove(id, out _);
+            foreach (var (id, at) in HostCalls)
+                if (now - at > TimeSpan.FromDays(2)) { HostCalls.TryRemove(id, out _); HostAndroid.TryRemove(id, out _); }
     }
 
     private static TimeSpan HostQuietFor(Guid groupId) =>
         DateTime.UtcNow - (HostCalls.TryGetValue(groupId, out var at) ? at : Started);
+
+    /// <summary>
+    /// 3.2.50: how long this group's host must be quiet. Android apps before 3.2.50 check in only every 30 s with the
+    /// screen off, so their groups wait longer (75 s) to avoid taking over from a phone that's just in a pocket.
+    /// </summary>
+    private static TimeSpan QuietNeeded(Guid groupId) =>
+        HostAndroid.TryGetValue(groupId, out var code) && code < FastCheckInAndroid ? TimeSpan.FromSeconds(75) : HostQuietNeeded;
 
     // ---- Create / update (host) -------------------------------------------------------------------------------
 
@@ -139,7 +161,11 @@ public static class GroupEndpoints
         var existing = await conn.QuerySingleOrDefaultAsync<GroupRow>(new CommandDefinition(
             $"SELECT {GroupCols} FROM dbo.ScoreGroup WITH (UPDLOCK, HOLDLOCK) WHERE GroupId = @groupId;", new { groupId }, tx, cancellationToken: ct));
         if (existing is not null && existing.HostId != me) return NotFound();
-        HostSeen(groupId);
+        // 3.2.50 (Pete): only the Android app hosts. A browser stops when the screen locks, so the others can't tell a
+        // web host that's asleep from one whose phone has gone. Groups a web host already has can still be finished.
+        if (existing is null && AppVersionCheck.AppOf(request) == "web")
+            return Error(403, "web_cannot_host", WebCannotHost);
+        HostSeen(groupId, request);
         if (existing is not null && existing.Status == GroupRules.Closed && status != GroupRules.Closed)
             return Error(409, "group_closed", "This group has been closed.");
         if (existing is not null && existing.Status != GroupRules.Open && (existing.Method != method || existing.RoundType != roundType))
@@ -361,14 +387,15 @@ public static class GroupEndpoints
         });
     }
 
-    private static async Task<IResult> Get(Guid groupId, DateTime? since, ClaimsPrincipal user, Db db, CancellationToken ct)
+    private static async Task<IResult> Get(Guid groupId, DateTime? since, ClaimsPrincipal user, Db db, HttpRequest request, CancellationToken ct)
     {
         await using var conn = await db.OpenAsync(ct);
-        return await GroupResult(conn, groupId, user, since, ct);
+        return await GroupResult(conn, groupId, user, since, ct, request);
     }
 
     /// <summary>The group as a member sees it. Anyone not in it gets "not found".</summary>
-    private static async Task<IResult> GroupResult(SqlConnection conn, Guid groupId, ClaimsPrincipal user, DateTime? since, CancellationToken ct)
+    private static async Task<IResult> GroupResult(SqlConnection conn, Guid groupId, ClaimsPrincipal user, DateTime? since, CancellationToken ct,
+        HttpRequest? request = null)
     {
         var me = user.ArcherId();
         // The database's clock (entries are stamped by it), so "since" works even if Odin's and Mimir's clocks differ.
@@ -380,7 +407,7 @@ public static class GroupEndpoints
         var members = (await conn.QueryAsync<MemberRow>(new CommandDefinition(MembersSql, new { groupId }, cancellationToken: ct))).ToList();
         var mine = members.FirstOrDefault(m => m.ArcherId == me);
         if (mine is null) return NotFound();
-        if (group.HostId == me) HostSeen(groupId);
+        if (group.HostId == me) HostSeen(groupId, request);
 
         var locationName = group.LocationId is null ? null : await conn.ExecuteScalarAsync<string>(new CommandDefinition(
             $"SELECT {LocationEndpoints.VisibleNameSql} FROM dbo.ShootLocation l WHERE l.LocationId = @id;",
@@ -410,6 +437,8 @@ public static class GroupEndpoints
             updatedUtc = Utc(group.UpdatedUtc),
             codeExpiresUtc = Utc(group.CreatedUtc + GroupRules.CodeLifetime),
             hostArcherId = group.HostId,
+            // 3.2.50: the host's phone hasn't been in touch for HostQuietNeeded: the others are asked to take over.
+            hostQuiet = group.Status != GroupRules.Closed && group.HostId != me && HostQuietFor(groupId) >= QuietNeeded(groupId),
             me = new { mine.MemberId, mine.Kind },
             members = members.Select(m => new
             {
@@ -465,7 +494,7 @@ public static class GroupEndpoints
                 : new Cell(g.Key.TargetNo, g.Key.CardMemberId, Mismatch, null);
         }).OrderBy(c => c.TargetNo).ThenBy(c => c.CardMemberId).ToList();
 
-    private static async Task<IResult> PutEntries(Guid groupId, EntriesIn body, ClaimsPrincipal user, Db db, CancellationToken ct)
+    private static async Task<IResult> PutEntries(Guid groupId, EntriesIn body, ClaimsPrincipal user, Db db, HttpRequest request, CancellationToken ct)
     {
         var me = user.ArcherId();
         var list = body.Entries ?? [];
@@ -480,7 +509,7 @@ public static class GroupEndpoints
         var mine = members.FirstOrDefault(m => m.ArcherId == me);
         if (mine is null) return NotFound();
         if (!GroupRules.HasPhone(mine.Kind)) return Error(403, "not_a_scorer", "Join the group on your phone to score.");
-        if (group.HostId == me) HostSeen(groupId);
+        if (group.HostId == me) HostSeen(groupId, request);
 
         var scorers = (await ScorersAsync(conn, tx, groupId, ct)).ToLookup(s => s.CardMemberId, s => s.ScorerMemberId);
         var memberIds = members.Select(m => m.MemberId).ToHashSet();
@@ -566,9 +595,10 @@ public static class GroupEndpoints
 
     // ---- Taking over as host (API 2.3.01) -------------------------------------------------------------------
 
-    private static async Task<IResult> TakeOver(Guid groupId, ClaimsPrincipal user, Db db, CancellationToken ct)
+    private static async Task<IResult> TakeOver(Guid groupId, ClaimsPrincipal user, Db db, HttpRequest request, CancellationToken ct)
     {
         var me = user.ArcherId();
+        if (AppVersionCheck.AppOf(request) == "web") return Error(403, "web_cannot_host", WebCannotHost);   // 3.2.50
         await using var conn = await db.OpenAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         var group = await conn.QuerySingleOrDefaultAsync<GroupRow>(new CommandDefinition(
@@ -583,11 +613,12 @@ public static class GroupEndpoints
         // 3.2.49 (security review): only when the host's phone has gone quiet, so nobody can take a group from a host
         // who's still there.
         var quiet = HostQuietFor(groupId);
-        if (quiet < HostQuietNeeded)
+        var needed = QuietNeeded(groupId);
+        if (quiet < needed)
         {
-            var wait = (int)Math.Ceiling((HostQuietNeeded - quiet).TotalMinutes);
+            var secs = Math.Max(1, (int)Math.Ceiling((needed - quiet).TotalSeconds));
             return Error(409, "host_still_here",
-                $"The host's phone is still in touch with the server. If it's gone, you can take over in {wait} minute{(wait == 1 ? "" : "s")}.");
+                $"The host's phone is still in touch with the server. If it's gone, you can take over in {secs} seconds.");
         }
 
         await conn.ExecuteAsync(new CommandDefinition("""
@@ -596,7 +627,8 @@ public static class GroupEndpoints
             UPDATE dbo.ScoreGroup SET HostId = @me, UpdatedUtc = SYSUTCDATETIME() WHERE GroupId = @groupId;
             """, new { groupId, memberId = mine.MemberId, me }, tx, cancellationToken: ct));
         await tx.CommitAsync(ct);
-        HostSeen(groupId);   // the new host
+        HostAndroid.TryRemove(groupId, out _);
+        HostSeen(groupId, request);   // the new host
         return await GroupResult(conn, groupId, user, null, ct);
     }
 

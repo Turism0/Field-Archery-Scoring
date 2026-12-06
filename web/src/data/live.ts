@@ -49,6 +49,8 @@ export interface LiveState {
   offline: boolean
   /** 3.2.23: names you've given other archers (account id → name), shown instead of usernames. This browser only. */
   localNames?: Record<string, string>
+  /** 3.2.50: the host's phone hasn't been in touch for 30 seconds or so (someone on the Android app can take over). */
+  hostQuiet?: boolean
 }
 
 /** What to call a member here: the name you gave them (3.2.23), else their username (or a guest's name). */
@@ -71,7 +73,8 @@ export const checked = (s: LiveState) => methodOf(s.method)?.checked ?? false
 export const member = (s: LiveState, id: string) => s.members.find(m => m.memberId === id)
 export const canScore = (s: LiveState, card: string) => s.status === 'STARTED' && !!member(s, card)?.scorers.includes(s.myMemberId)
 export const hasPhone = (m: LiveMember) => m.kind === 'HOST' || m.kind === 'JOINED'
-export const canTakeOver = (s: LiveState) => !isHost(s) && s.myKind === 'JOINED' && s.status !== 'CLOSED'
+/** 3.2.50 (Pete): only the Android app hosts (a browser stops when the screen locks), so the web app never takes over. */
+export const canTakeOver = (_s: LiveState) => false
 export const cell = (s: LiveState, n: number, card: string) => s.cells[`${n}|${card}`]
 
 export function scorerNames(s: LiveState, card: string): string[] {
@@ -320,7 +323,7 @@ async function flush(gid: string, t: string) {
 
 function parse(j: any): LiveState {
   return {
-    manualChecks: [], offline: false,
+    manualChecks: [], offline: false, hostQuiet: j.hostQuiet === true,
     groupId: j.groupId, code: j.code, method: j.method, roundType: j.roundType === 'WOODSMAN' ? 'WOODSMAN' : 'BIG_GAME',
     targetCount: j.targetCount, shootDate: String(j.shootDate).slice(0, 10), locationId: j.locationId ?? null,
     locationName: j.locationName ?? null, status: j.status, myMemberId: j.me.memberId, myKind: j.me.kind,

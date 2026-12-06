@@ -221,6 +221,8 @@ data class LivePoll(
     val state: LiveGroupState?,
     val problem: String? = null,
     val nearby: NearbyStatus = NearbyStatus(),
+    /** 3.2.50: the host's phone has gone quiet and this phone can take over: ask (a popup for every Android phone). */
+    val hostQuiet: Boolean = false,
 ) {
     /** Some way to the others is working: the server, or phone to phone (with the host's phone, or any for the host). */
     val inTouch: Boolean get() = problem == null || nearby.connected > 0
@@ -294,13 +296,24 @@ class LiveGroupRepository(
         if (on) wakeUps.update { it + 1 }
     }
 
-    /** The wait between syncs: 3 s with the screen on, 30 s off, cut short when the screen comes on. */
-    private suspend fun pauseBetweenSyncs() {
+    /**
+     * The wait between syncs: 3 s with the screen on, 30 s off, cut short when the screen comes on. 3.2.50 (Pete): the
+     * host's phone checks in every 10 s even with the screen off, so the server knows within 30 s if it has gone (then
+     * the others are asked to take over).
+     */
+    private suspend fun pauseBetweenSyncs(groupId: String) {
         val seen = wakeUps.value
-        withTimeoutOrNull(if (screenOn) POLL_MS else POLL_SCREEN_OFF_MS) { wakeUps.first { it != seen } }
+        val wait = when {
+            screenOn -> POLL_MS
+            isHost(groupId) -> HOST_SCREEN_OFF_MS
+            else -> POLL_SCREEN_OFF_MS
+        }
+        withTimeoutOrNull(wait) { wakeUps.first { it != seen } }
     }
 
     private val replicas = MutableStateFlow<Map<String, LiveReplica>>(emptyMap())
+    /** 3.2.50: groups whose host's phone the server hasn't heard from for 30 s (the others are asked to take over). */
+    private val hostQuiet = MutableStateFlow<Map<String, Boolean>>(emptyMap())
     /** The server's last problem with a group (null: answering). */
     private val serverProblem = MutableStateFlow<Map<String, String?>>(emptyMap())
 
@@ -549,6 +562,17 @@ class LiveGroupRepository(
     suspend fun takeOver(groupId: String) {
         val account = accounts.account.value ?: throw ApiException(401, "not_signed_in", "Sign in to use live groups.")
         val me = myMemberId(groupId) ?: return
+        // 3.2.50: with signal the server decides first, so only one phone takes over (the first to ask) and not while
+        // the host's phone is still in touch. With no signal this phone takes over now and tells the server later.
+        var told = false
+        if (prefs.getBoolean("$groupId:server", false)) {
+            try {
+                call { api.takeOverGroup(token(), groupId) }
+                told = true
+            } catch (e: ApiException) {
+                if (!(e.isNetwork || e.status >= 500)) throw e
+            }
+        }
         lock.withLock {
             val r = replicas.value[groupId] ?: throw ApiException(404, "no_such_group", "That group isn't on this phone.")
             if (r.status == LiveRules.CLOSED) throw ApiException(409, "group_closed", "This group has been closed.")
@@ -560,7 +584,8 @@ class LiveGroupRepository(
                     else -> it
                 }
             }
-            prefs.edit().putBoolean("$groupId:host", true).putBoolean("$groupId:takeover", true).apply()
+            prefs.edit().putBoolean("$groupId:host", true).putBoolean("$groupId:takeover", !told).apply()
+            hostQuiet.update { it - groupId }
             lastFromHost.remove(groupId)
             endpointMember.clear()
             put(rescore(r.copy(members = members, hostTerm = r.hostTerm + 1, formerHosts = r.formerHosts + old)))
@@ -591,8 +616,13 @@ class LiveGroupRepository(
      */
     fun poll(groupId: String): Flow<LivePoll> =
         // 3.2.23: names you give other archers show straight away (they're only ever on this phone).
-        combine(replicas.map { it[groupId] }, serverProblem.map { it[groupId] }, nearby.status, names) { r, problem, near, given ->
-            LivePoll(r?.let { stateOf(it).copy(localNames = given) }, problem, if (nearbyGroup == groupId) near else NearbyStatus(needsPermission = near.needsPermission, bluetoothOff = near.bluetoothOff, wifiOff = near.wifiOff))
+        combine(replicas.map { it[groupId] }, serverProblem.map { it[groupId] }, nearby.status, names, hostQuiet.map { it[groupId] == true }) { r, problem, near, given, quiet ->
+            LivePoll(
+                r?.let { stateOf(it).copy(localNames = given) }, problem,
+                if (nearbyGroup == groupId) near else NearbyStatus(needsPermission = near.needsPermission, bluetoothOff = near.bluetoothOff, wifiOff = near.wifiOff),
+                // 3.2.50: only while the server is answering (it decides who takes over) and this phone could.
+                hostQuiet = quiet && problem == null && r?.let { stateOf(it).canTakeOver } == true,
+            )
         }
             .distinctUntilChanged()
             .transformWhile { emit(it); it.state?.closed != true }
@@ -661,7 +691,10 @@ class LiveGroupRepository(
             others == 0 -> "no signal: sent when there is"
             else -> "no signal and no phones in range: catches up later"
         }
-        return "${r.code.chunked(3).joinToString(" ")} · ${if (r.status == LiveRules.STARTED) "scoring" else "waiting to start"} · $how"
+        // 3.2.50: the host's phone has gone quiet: say so in the notification, so the archers open the app and take over.
+        val quiet = serverOk && hostQuiet.value[r.groupId] == true && !isHost(r.groupId)
+        return "${r.code.chunked(3).joinToString(" ")} · ${if (r.status == LiveRules.STARTED) "scoring" else "waiting to start"} · $how" +
+            if (quiet) "\nThe host's phone has gone quiet: open the app to take over as host." else ""
     }
 
     private fun acquire(groupId: String) = synchronized(sessions) {
@@ -712,7 +745,7 @@ class LiveGroupRepository(
             } catch (e: Exception) {
                 Log.w(TAG, "Live group sync", e)
             }
-            pauseBetweenSyncs()
+            pauseBetweenSyncs(groupId)
         }
     }
 
@@ -885,6 +918,7 @@ class LiveGroupRepository(
 
     /** Takes in the server's copy of the group (call with [lock] held). */
     private fun mergeServer(groupId: String, json: JSONObject) {
+        hostQuiet.update { it + (groupId to json.optBoolean("hostQuiet", false)) }
         val entries = json.optJSONArray("entries")?.objects().orEmpty().mapNotNull { parseEntry(it) }
         synchronized(serverSeen) {
             val m = serverSeen.getOrPut(groupId) { mutableMapOf() }
@@ -1385,6 +1419,8 @@ class LiveGroupRepository(
         const val PROTOCOL = 1
         private const val POLL_MS = 3_000L
         private const val POLL_SCREEN_OFF_MS = 30_000L
+        /** 3.2.50: the host's phone with the screen off (the server lets others take over after 30 s without it). */
+        private const val HOST_SCREEN_OFF_MS = 10_000L
         private const val LINGER_MS = 120_000L
         private const val HOST_FRESH_MS = 20_000L
         private const val JOIN_TIMEOUT_MS = 45_000L

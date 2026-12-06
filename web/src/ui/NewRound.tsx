@@ -98,8 +98,11 @@ export function NewRound({ type }: { type: RoundType }) {
       </Bar>
       <main class="form">
         <Card title="Who's scoring">
-          <Seg<Mode> options={['solo', 'group', 'live']} value={mode} label={m => ({ solo: 'Just me', group: 'Group', live: 'Live group' })[m]} onChange={m => { setMode(m); setError(null) }} />
+          {/* 3.2.50 (Pete): live groups are made on the Android app (a browser stops when the screen locks); the web app joins them. */}
+          <Seg<Mode> options={['solo', 'group']} value={mode} label={m => ({ solo: 'Just me', group: 'Group', live: 'Live group' })[m]} onChange={m => { setMode(m); setError(null) }} />
           {mode === 'group' && <div class="sub">You score everyone on this phone, archer by archer on each target.</div>}
+          <div class="row between"><span class="sub">Live groups, with everyone on their own phone, are made on the Android app. You can join one here with its code.</span>
+            <button class="outlined" onClick={() => go('/join')}>Join</button></div>
           {isLive && <>
             <div class="sub"><b>Everyone with the app joins on their own phone</b> with the group's code or QR, once you've created the group. Don't add them here. Needs signing in, and signal on the web app (the Android app also shares scores phone to phone with no signal).</div>
             {!account && <div class="row between"><span class="error">Sign in to make a live group.</span><button onClick={() => go('/account')}>Sign in</button></div>}

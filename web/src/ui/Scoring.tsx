@@ -225,6 +225,7 @@ export function Scoring({ id, target: startTarget }: { id: string; target?: numb
             ? 'No signal: lost touch with the group. The web app can\'t share scores over Bluetooth like the Android app, so yours and the others\' come through once there\'s signal. Keep scoring: yours are kept here.'
             : `Can't reach the server (${problem}), so you've lost touch with the group. The web app can't use Bluetooth instead. Keep scoring: scores are sent when it's back.`}</span>}
           {whyNot && <span>{whyNot}</span>}
+          {s?.hostQuiet && <span>The host's phone hasn't been in touch for a while. If it's gone, someone on the Android app can take over as host.</span>}
           {youScore.length > 0 && <span>You score: {youScore.join(', ')}</span>}
           {check && <span style={mismatch ? 'font-weight:600' : ''}>{check}</span>}
           {s && s.status === 'OPEN' && <button onClick={() => go(`/lobby/${s.groupId}`)}>{live.isHost(s) ? 'Show code and start' : 'Show the group'}</button>}

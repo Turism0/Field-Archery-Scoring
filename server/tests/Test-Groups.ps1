@@ -242,8 +242,10 @@ $r = Call POST "/api/groups/$g4/host" -Token $D.Token
 Expect 'someone not in the group can''t take over' ($r.Status -eq 404) (Why $r)
 $r = Call POST "/api/groups/$g4/host" -Token $C.Token
 Expect 'not while the host''s phone is still in touch (3.2.49)' ($r.Status -eq 409 -and $r.Body.error -eq 'host_still_here') (Why $r)
-Write-Host '  (waiting 3 minutes for the host''s phone to go quiet...)'
-Start-Sleep -Seconds 185
+Write-Host '  (waiting 35 seconds for the host''s phone to go quiet...)'
+Start-Sleep -Seconds 35
+$r = Call GET "/api/groups/$g4" -Token $C.Token
+Expect 'after 30 seconds the others are asked to take over (hostQuiet, 3.2.50)' ($r.Status -eq 200 -and $r.Body.hostQuiet -eq $true) "($($r.Status) $($r.Body.hostQuiet))"
 $r = Call POST "/api/groups/$g4/host" -Token $C.Token
 Expect 'C takes over: C is the host, A is a friend card' ($r.Status -eq 200 -and (MemberOf $r.Body $C).kind -eq 'HOST' -and (MemberOf $r.Body $A).kind -eq 'FRIEND' -and $r.Body.hostArcherId -eq $C.Id) (Why $r)
 $cHost = @{ memberId = $cM4; kind = 'HOST'; archerId = $C.Id; guestName = $null; archerClass = 'G'; ageGroup = 'ADULT'; bowStyle = 'BB' }

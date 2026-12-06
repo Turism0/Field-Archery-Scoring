@@ -223,6 +223,16 @@ fun LobbyScreen(
         )
     }
     if (confirmTakeOver) TakeOverDialog(onConfirm = { confirmTakeOver = false; vm.takeOver() }, onDismiss = { confirmTakeOver = false })
+    // 3.2.50 (Pete): asked when the host's phone has gone quiet (once per host).
+    var quietAnswered by remember { mutableStateOf<String?>(null) }
+    val quietHost = hostMemberId(s)
+    if (poll?.hostQuiet == true && quietHost != null && quietAnswered != quietHost) {
+        HostGoneDialog(
+            hostName = s?.nameOf(quietHost),
+            onTakeOver = { quietAnswered = quietHost; vm.takeOver() },
+            onDismiss = { quietAnswered = quietHost },
+        )
+    }
 
     if (confirmCancel && s != null) {
         AlertDialog(
