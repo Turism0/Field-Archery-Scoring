@@ -4,6 +4,14 @@ Android app for scoring field archery rounds (Big Game and Woodsman). Works full
 
 **Stack:** Kotlin, Jetpack Compose (Material 3), Room (SQLite), Navigation Compose, WorkManager, osmdroid (OpenStreetMap). minSdk 26, targetSdk 36, compileSdk 36. AGP 9.5.2 (built-in Kotlin 2.4), Gradle 9.6, KSP 2.3, Room 2.8.
 
+## Version 3.2.51
+
+- **3.2.51 (API and web app only; the Android app stays 3.2.50; no SQL): the web app hosts live groups again, where there's good signal (Pete).**
+  - **Making a live group on the web app** checks the signal first: three quick calls to the server, all answered and the middle one within 1.5 seconds; otherwise it says the signal isn't good enough and suggests the Android app. New round says to host from the web app only where there's good mobile signal for the whole round (it can't share scores phone to phone).
+  - **While hosting, the web app keeps the screen on** where the browser allows it. If the screen locks anyway, the page tells the server it's going to sleep (POST /api/groups/{id}/sleep, host only), so the others aren't asked to take over unless it then stays quiet for 10 minutes. A phone that just dies sends nothing, so the 30-second popup still comes.
+  - **Web phones get the take-over popup too** ("The host's phone has gone quiet", Take over / Not now), with the same signal check before taking over. The server no longer refuses hosting or taking over from the web app (3.2.50's `web_cannot_host` is gone).
+  - Tests: Test-GroupApps checks a web host can make a group, only the host can say it's asleep, a sleeping web host isn't treated as gone after 30 seconds, and once awake 30 seconds' quiet asks the others again (it waits about 70 seconds).
+
 ## Version 3.2.50
 
 - **3.2.50 (API, app and web app; no SQL): taking over as host, and only the Android app hosts (Pete).**

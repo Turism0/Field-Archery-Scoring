@@ -5,6 +5,7 @@ import { getArcherNames, setArcherName } from '../data/archerNames'
 import { getRound } from '../data/db'
 import { getAccount } from '../data/account'
 import { LocationChip } from './Locations'
+import { HostGoneDialog } from './Live'
 import { changedSince, deleteRound, groupOf, restore, saveTarget, setStatus, setTypeForGroup, snapshot, syncNow } from '../data/rounds'
 import * as live from '../data/live'
 import { canGoTo, firstUnscored, roundRemaining, roundStats, roundTotal, target, targetsComplete, type Round } from '../domain/round'
@@ -90,6 +91,9 @@ export function Scoring({ id, target: startTarget }: { id: string; target?: numb
   const isLive = !!info
   // 3.2.23 (Pete): names you give other archers (this browser only) show in the group and its messages.
   const s = state ? { ...state, localNames: names } : state
+  // 3.2.51 (Pete): hosting from the web app: screen on where allowed, and tell the server when it goes to sleep.
+  const hosting = !!s && live.isHost(s) && s.status !== 'CLOSED'
+  useEffect(() => hosting && gid ? live.keepHostAwake(gid) : undefined, [gid, hosting])
   // Double / 3+ scorers with no signal (2.8): checks by hand, read out or by QR.
   const liveCheck = useLiveCheck(s, gid ?? undefined, () => { if (gid) live.offlineState(gid).then(x => x && setState(x)) })
   const checked = !!s && live.checked(s)
@@ -225,7 +229,6 @@ export function Scoring({ id, target: startTarget }: { id: string; target?: numb
             ? 'No signal: lost touch with the group. The web app can\'t share scores over Bluetooth like the Android app, so yours and the others\' come through once there\'s signal. Keep scoring: yours are kept here.'
             : `Can't reach the server (${problem}), so you've lost touch with the group. The web app can't use Bluetooth instead. Keep scoring: scores are sent when it's back.`}</span>}
           {whyNot && <span>{whyNot}</span>}
-          {s?.hostQuiet && <span>The host's phone hasn't been in touch for a while. If it's gone, someone on the Android app can take over as host.</span>}
           {youScore.length > 0 && <span>You score: {youScore.join(', ')}</span>}
           {check && <span style={mismatch ? 'font-weight:600' : ''}>{check}</span>}
           {s && s.status === 'OPEN' && <button onClick={() => go(`/lobby/${s.groupId}`)}>{live.isHost(s) ? 'Show code and start' : 'Show the group'}</button>}
@@ -284,6 +287,9 @@ export function Scoring({ id, target: startTarget }: { id: string; target?: numb
         actions={<><button onClick={() => setAsk(null)}>Cancel</button><button class="danger" onClick={async () => { setAsk(null); await deleteRound(round); replace('/') }}>Delete</button></>}>
         {inGroup ? "This removes everyone's round in the group and all their scores. Requests already sent to friends are taken back." : 'This removes the round and all its scores.'}
       </Dialog>
+      {s && <HostGoneDialog s={s} names={names} onTakeOver={async () => {
+        try { await live.takeOver(s.groupId); toast("You're the host now.") } catch (e) { toast(errorText(e)) }
+      }} />}
       <Dialog open={ask === 'takeover'} title="Take over as host?" onClose={() => setAsk(null)}
         actions={<><button onClick={() => setAsk(null)}>Cancel</button><button onClick={async () => {
           setAsk(null)

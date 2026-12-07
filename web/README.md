@@ -1,4 +1,4 @@
-# Field Archery Scoring – web app (3.2.50)
+# Field Archery Scoring – web app (3.2.51)
 
 The app for iPhones (and any phone or computer with a browser), at **https://fieldarcheryscoring.fnurble.co.uk/** (2.6.03; the apps and the API stay at fieldarchery.fnurble.co.uk).
 It's a Progressive Web App: open it in Safari, tap Share → **Add to Home Screen**, and it runs like an app, works with
@@ -6,8 +6,8 @@ no signal, and keeps its rounds (an account backs them up to the server too).
 
 **In 2.5 (core):** sign in / create an account / forgotten password / recovery code / delete account; Profile; score Big
 Game and Woodsman rounds with no signal, on your own or a group on one phone; scorecards and history; two-way sync with
-the server (the same as the Android app, so rounds appear on both); live groups through the server (join by code; 3.2.50: only the Android app makes and hosts them,
-the four scoring methods, Start waits for everyone; taking over as host is Android only too). Not yet: stats, handicap, friends, shoot
+the server (the same as the Android app, so rounds appear on both); live groups through the server (make, join by code; 3.2.51: hosting only where there is good signal,
+the four scoring methods, Start waits for everyone, take over as host). Not yet: stats, handicap, friends, shoot
 locations and the map (use the Android app). Live groups need signal on the web: a browser can't use Bluetooth.
 
 **In 2.6 (everything else):** Stats (bests, trends, seasons, handicap rating), history filters and PB marks, handicap

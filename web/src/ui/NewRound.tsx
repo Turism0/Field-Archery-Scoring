@@ -3,7 +3,7 @@ import { EquipmentPickers, equipmentChoice, useKit } from './Equipment'
 import { NotesField, Bar, Card, Dialog, Field, Select, Seg, errorText, go, replace, today, useData } from './common'
 import { cachedFriends, getAccount, getProfile, type Friend } from '../data/account'
 import { startRound, deleteRound, type MemberDraft } from '../data/rounds'
-import { create, METHODS, type LiveMethod } from '../data/live'
+import { create, METHODS, signalCheck, type LiveMethod } from '../data/live'
 import { getRound } from '../data/db'
 import { applySetup } from '../data/locations'
 import { ChooseSetupLocation, SetupLocationCard, useSetupLocation } from './SetupLocation'
@@ -73,6 +73,7 @@ export function NewRound({ type }: { type: RoundType }) {
     if (!valid || busy) return
     setBusy(true); setError(null)
     try {
+      if (isLive) await signalCheck()   // 3.2.51: before anything is made
       const id = await startRound({ shootDate: date, targetCount: count, archerClass: cls!, ageGroup: age!, bowStyle: bow!, type,
         members: group ? members.map(({ key: _, ...m }) => m) : [], groupId: isLive ? crypto.randomUUID() : undefined,
         startTarget: startText ? startN : null, notes, bowId: choice?.bowId ?? null, arrowId: choice?.arrowId ?? null })
@@ -98,12 +99,11 @@ export function NewRound({ type }: { type: RoundType }) {
       </Bar>
       <main class="form">
         <Card title="Who's scoring">
-          {/* 3.2.50 (Pete): live groups are made on the Android app (a browser stops when the screen locks); the web app joins them. */}
-          <Seg<Mode> options={['solo', 'group']} value={mode} label={m => ({ solo: 'Just me', group: 'Group', live: 'Live group' })[m]} onChange={m => { setMode(m); setError(null) }} />
+          <Seg<Mode> options={['solo', 'group', 'live']} value={mode} label={m => ({ solo: 'Just me', group: 'Group', live: 'Live group' })[m]} onChange={m => { setMode(m); setError(null) }} />
           {mode === 'group' && <div class="sub">You score everyone on this phone, archer by archer on each target.</div>}
-          <div class="row between"><span class="sub">Live groups, with everyone on their own phone, are made on the Android app. You can join one here with its code.</span>
-            <button class="outlined" onClick={() => go('/join')}>Join</button></div>
           {isLive && <>
+            {/* 3.2.51 (Pete): the web app hosts only where there's good signal. */}
+            <div class="sub err"><b>Only where there's good mobile signal.</b> The web app can't share scores phone to phone, so everyone needs signal for the whole round, and it checks the signal before making the group. Keep this page open while you host (the screen stays on where your phone allows). If parts of the course have no signal, host from the Android app.</div>
             <div class="sub"><b>Everyone with the app joins on their own phone</b> with the group's code or QR, once you've created the group. Don't add them here. Needs signing in, and signal on the web app (the Android app also shares scores phone to phone with no signal).</div>
             {!account && <div class="row between"><span class="error">Sign in to make a live group.</span><button onClick={() => go('/account')}>Sign in</button></div>}
             {METHODS.map(m => (

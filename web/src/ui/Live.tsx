@@ -73,6 +73,24 @@ export function Join({ code: startCode }: { code: string }) {
 }
 
 /** Before scoring starts: the code and QR, who's in, and (host) Start. Every phone opens scoring once the host starts. */
+/**
+ * 3.2.50 / 3.2.51 (Pete): the host's phone hasn't been in touch: every phone in the group is asked (web phones too,
+ * after a signal check); the first to take over becomes the host. Shared with scoring.
+ */
+export function HostGoneDialog({ s, names, onTakeOver }: { s: live.LiveState; names: Record<string, string>; onTakeOver: () => void }) {
+  const hostId = live.hostMemberId(s)
+  const [answered, setAnswered] = useState<string | null>(null)
+  const open = !!s.hostQuiet && live.canTakeOver(s) && !!hostId && answered !== hostId
+  const host = s.members.find(m => m.memberId === hostId)
+  return (
+    <Dialog open={open} title="The host's phone has gone quiet" onClose={() => setAnswered(hostId ?? null)}
+      actions={<><button onClick={() => setAnswered(hostId ?? null)}>Not now</button>
+        <button onClick={() => { setAnswered(hostId ?? null); onTakeOver() }}>Take over</button></>}>
+      {host ? displayName(host.name, host.archerId, names) : 'The host'}'s phone hasn't been in touch for a while. If it's stopped working, take over as host so the group can carry on: the first phone to take over becomes the host. The host can join again with the code on any phone to get their card back. On the web app, only where there's good signal.
+    </Dialog>
+  )
+}
+
 export function Lobby({ groupId }: { groupId: string }) {
   const info = useData(() => live.liveInfo(groupId), [groupId])
   const [s, setS] = useState<live.LiveState | null>(null)
@@ -92,6 +110,10 @@ export function Lobby({ groupId }: { groupId: string }) {
     const t = setInterval(tick, 3000)
     return () => { alive = false; clearInterval(t) }
   }, [groupId])
+
+  // 3.2.51 (Pete): hosting from the web app: screen on where allowed, and tell the server when it goes to sleep.
+  const hosting = !!s && live.isHost(s) && s.status !== 'CLOSED'
+  useEffect(() => hosting ? live.keepHostAwake(groupId) : undefined, [groupId, hosting])
 
   // Started (or finished while away): straight to scoring.
   useEffect(() => {
@@ -152,7 +174,7 @@ export function Lobby({ groupId }: { groupId: string }) {
           <div>Waiting for the host to start. Your phone opens scoring by itself.</div>
           <button class="outlined" disabled={busy} onClick={() => setAsk('cancel')}>Leave the group</button>
           {live.canTakeOver(s) && <button disabled={busy} onClick={() => setAsk('takeover')}>Host's phone gone? Take over as host</button>}
-          {s.hostQuiet && <div class="sub err">The host's phone hasn't been in touch for a while. If it's gone, someone on the Android app can take over as host.</div>}
+
         </>}
       </main>
       {naming?.archerId && <NameArcherDialog username={naming.name} current={names[naming.archerId] ?? null}
@@ -170,6 +192,7 @@ export function Lobby({ groupId }: { groupId: string }) {
         actions={<><button onClick={() => setAsk(null)}>Wait</button><button onClick={() => { setAsk(null); act(() => live.start(groupId)) }}>Start</button></>}>
         {s.members.length} of {expected} are in: {s.members.map(m => m.memberId === s.myMemberId ? m.name : displayName(m.name, m.archerId, names)).join(', ')}. Anyone else can still join with the code.
       </Dialog>
+      <HostGoneDialog s={s} names={names} onTakeOver={() => act(() => live.takeOver(groupId))} />
       <Dialog open={ask === 'takeover'} title="Take over as host?" onClose={() => setAsk(null)}
         actions={<><button onClick={() => setAsk(null)}>Cancel</button><button onClick={() => { setAsk(null); act(() => live.takeOver(groupId)) }}>Take over</button></>}>
         Only if the host's phone has stopped working or gone. Your phone keeps the group going; the host can join again with the code on any phone.

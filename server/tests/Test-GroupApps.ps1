@@ -69,18 +69,32 @@ Expect "the web archer is 'web'" ($m["JOINED:$($W.Id)"].app -eq 'web') "(got '$(
 Expect 'the archer with no header is unknown' ($null -eq $m["JOINED:$($N.Id)"].app) "(got '$($m["JOINED:$($N.Id)"].app)')"
 Expect 'the guest has no app' ($null -eq $m['GUEST:Sam'].app) "(got '$($m['GUEST:Sam'].app)')"
 
-# 3.2.50 (Pete): only the Android app hosts; the web app joins.
+$r = Call POST "/api/groups/$groupId/host" -Token $N.Token
+Expect 'nobody takes over while the Android host''s phone is in touch' ($r.Status -eq 409 -and $r.Body.error -eq 'host_still_here') "($($r.Status) $($r.Body.error))"
+
+# 3.2.51 (Pete): the web app hosts again (it checks the signal itself), and says when its screen locks.
 $code2 = -join (1..6 | ForEach-Object { $alphabet[(Get-Random -Maximum $alphabet.Length)] })
+$webGroupId = [guid]::NewGuid().ToString()
 $webGroup = @{ code = $code2; method = 'SINGLE'; roundType = 'BIG_GAME'; targetCount = 2; shootDate = (Get-Date).ToString('yyyy-MM-dd')
                status = 'OPEN'; members = @(@{ memberId = [guid]::NewGuid().ToString(); kind = 'HOST'; archerClass = 'G'; ageGroup = 'ADULT'; bowStyle = 'LB' }) }
-$r = Call PUT "/api/groups/$([guid]::NewGuid())" $webGroup -Token $W.Token -App 'web/3.2.50'
-Expect 'the web app can''t make a live group (3.2.50)' ($r.Status -eq 403 -and $r.Body.error -eq 'web_cannot_host') "($($r.Status) $($r.Body.error))"
-$r = Call POST "/api/groups/$groupId/host" -Token $W.Token -App 'web/3.2.50'
-Expect '...or take over as host' ($r.Status -eq 403 -and $r.Body.error -eq 'web_cannot_host') "($($r.Status) $($r.Body.error))"
-$r = Call POST "/api/groups/$groupId/host" -Token $N.Token
-Expect 'nobody takes over while the host''s phone is in touch' ($r.Status -eq 409 -and $r.Body.error -eq 'host_still_here') "($($r.Status) $($r.Body.error))"
-$r = Call GET "/api/groups/$groupId" -Token $W.Token -App 'web/3.2.50'
-Expect '...and the others aren''t asked to (hostQuiet false)' ($r.Status -eq 200 -and $r.Body.hostQuiet -eq $false) "($($r.Status) $($r.Body.hostQuiet))"
+$r = Call PUT "/api/groups/$webGroupId" $webGroup -Token $W.Token -App 'web/3.2.51'
+Expect 'the web app can make a live group (3.2.51)' ($r.Status -eq 200) "($($r.Status) $($r.Body.error))"
+$r = Call POST '/api/groups/join' @{ code = $code2; memberId = [guid]::NewGuid().ToString(); archerClass = 'G'; ageGroup = 'ADULT'; bowStyle = 'BB' } -Token $N.Token
+$r = Call POST "/api/groups/$webGroupId/sleep" -Token $N.Token
+Expect 'only the host can say its screen is locking' ($r.Status -eq 404) "($($r.Status))"
+$r = Call POST "/api/groups/$webGroupId/sleep" -Token $W.Token -App 'web/3.2.51'
+Expect 'the web host says its screen is locking' ($r.Status -eq 204) "($($r.Status))"
+Write-Host '  (waiting 35 seconds...)'
+Start-Sleep -Seconds 35
+$r = Call GET "/api/groups/$webGroupId" -Token $N.Token
+Expect 'a sleeping web host isn''t taken for a dead phone after 30 seconds' ($r.Status -eq 200 -and $r.Body.hostQuiet -eq $false) "($($r.Status) $($r.Body.hostQuiet))"
+$r = Call POST "/api/groups/$webGroupId/host" -Token $N.Token
+Expect '...so nobody can take over yet' ($r.Status -eq 409 -and $r.Body.error -eq 'host_still_here') "($($r.Status) $($r.Body.error))"
+$r = Call GET "/api/groups/$webGroupId" -Token $W.Token -App 'web/3.2.51'
+Write-Host '  (waiting 35 seconds after the host wakes...)'
+Start-Sleep -Seconds 35
+$r = Call GET "/api/groups/$webGroupId" -Token $N.Token
+Expect 'once awake, 30 seconds quiet asks the others again' ($r.Status -eq 200 -and $r.Body.hostQuiet -eq $true) "($($r.Status) $($r.Body.hostQuiet))"
 
 Write-Host ''
 if ($script:problems -eq 0) { Write-Host 'All group app tests passed.' -ForegroundColor Green }

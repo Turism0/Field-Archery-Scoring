@@ -76,6 +76,7 @@ public static class GroupEndpoints
         groups.MapPut("/{groupId:guid}/entries", PutEntries);
         groups.MapDelete("/{groupId:guid}/members/{memberId:guid}", RemoveMember);
         groups.MapPost("/{groupId:guid}/host", TakeOver);
+        groups.MapPost("/{groupId:guid}/sleep", Sleep);   // 3.2.51: a web-app host's screen is locking
     }
 
     // ---- 3.2.49: when the host's phone last called (kept in memory; after a restart, counted from the restart) ----------
@@ -93,19 +94,23 @@ public static class GroupEndpoints
     /// <summary>3.2.50: the first Android app (versionCode) whose host checks in every 10 s with the screen off.</summary>
     public const int FastCheckInAndroid = 110;
 
-    private const string WebCannotHost =
-        "Live groups are hosted from the Android app: a browser stops when the phone's screen locks. You can still join one with its code.";
+    /// <summary>3.2.51: when a web-app host said its screen was locking (cleared by its next call).</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, DateTime> HostAsleep = new();
+
+    /// <summary>3.2.51: how long a web-app host that said it was going to sleep may stay quiet before others are asked.</summary>
+    public static readonly TimeSpan AsleepQuietNeeded = TimeSpan.FromMinutes(10);
 
     /// <summary>The host's phone called ([request]: what app, if known).</summary>
     private static void HostSeen(Guid groupId, HttpRequest? request = null)
     {
         var now = DateTime.UtcNow;
         HostCalls[groupId] = now;
+        HostAsleep.TryRemove(groupId, out _);
         var sent = request?.Headers[AppVersionCheck.Header].ToString() ?? "";
         if (sent.StartsWith("android/", StringComparison.OrdinalIgnoreCase) && int.TryParse(sent[8..], out var code)) HostAndroid[groupId] = code;
         if (HostCalls.Count > 5_000)   // groups last a day at most
             foreach (var (id, at) in HostCalls)
-                if (now - at > TimeSpan.FromDays(2)) { HostCalls.TryRemove(id, out _); HostAndroid.TryRemove(id, out _); }
+                if (now - at > TimeSpan.FromDays(2)) { HostCalls.TryRemove(id, out _); HostAndroid.TryRemove(id, out _); HostAsleep.TryRemove(id, out _); }
     }
 
     private static TimeSpan HostQuietFor(Guid groupId) =>
@@ -116,7 +121,24 @@ public static class GroupEndpoints
     /// screen off, so their groups wait longer (75 s) to avoid taking over from a phone that's just in a pocket.
     /// </summary>
     private static TimeSpan QuietNeeded(Guid groupId) =>
-        HostAndroid.TryGetValue(groupId, out var code) && code < FastCheckInAndroid ? TimeSpan.FromSeconds(75) : HostQuietNeeded;
+        HostAsleep.ContainsKey(groupId) ? AsleepQuietNeeded   // 3.2.51: a web host whose screen locked
+        : HostAndroid.TryGetValue(groupId, out var code) && code < FastCheckInAndroid ? TimeSpan.FromSeconds(75)
+        : HostQuietNeeded;
+
+    /// <summary>
+    /// 3.2.51: a web-app host's screen is locking (the browser stops it until it's opened again). The others aren't asked
+    /// to take over unless it then stays quiet for <see cref="AsleepQuietNeeded"/>. Its next call clears this.
+    /// </summary>
+    private static async Task<IResult> Sleep(Guid groupId, ClaimsPrincipal user, Db db, CancellationToken ct)
+    {
+        await using var conn = await db.OpenAsync(ct);
+        var hostId = await conn.QuerySingleOrDefaultAsync<Guid?>(new CommandDefinition(
+            "SELECT HostId FROM dbo.ScoreGroup WHERE GroupId = @groupId AND Status <> 'CLOSED';", new { groupId }, cancellationToken: ct));
+        if (hostId != user.ArcherId()) return NotFound();
+        HostCalls[groupId] = DateTime.UtcNow;
+        HostAsleep[groupId] = DateTime.UtcNow;
+        return Results.NoContent();
+    }
 
     // ---- Create / update (host) -------------------------------------------------------------------------------
 
@@ -161,10 +183,8 @@ public static class GroupEndpoints
         var existing = await conn.QuerySingleOrDefaultAsync<GroupRow>(new CommandDefinition(
             $"SELECT {GroupCols} FROM dbo.ScoreGroup WITH (UPDLOCK, HOLDLOCK) WHERE GroupId = @groupId;", new { groupId }, tx, cancellationToken: ct));
         if (existing is not null && existing.HostId != me) return NotFound();
-        // 3.2.50 (Pete): only the Android app hosts. A browser stops when the screen locks, so the others can't tell a
-        // web host that's asleep from one whose phone has gone. Groups a web host already has can still be finished.
-        if (existing is null && AppVersionCheck.AppOf(request) == "web")
-            return Error(403, "web_cannot_host", WebCannotHost);
+        // 3.2.51 (Pete): the web app hosts again (3.2.50 stopped it). It checks the signal first, keeps the screen on, and
+        // says when its screen locks (Sleep), so a sleeping web host isn't mistaken for a dead phone.
         HostSeen(groupId, request);
         if (existing is not null && existing.Status == GroupRules.Closed && status != GroupRules.Closed)
             return Error(409, "group_closed", "This group has been closed.");
@@ -598,7 +618,6 @@ public static class GroupEndpoints
     private static async Task<IResult> TakeOver(Guid groupId, ClaimsPrincipal user, Db db, HttpRequest request, CancellationToken ct)
     {
         var me = user.ArcherId();
-        if (AppVersionCheck.AppOf(request) == "web") return Error(403, "web_cannot_host", WebCannotHost);   // 3.2.50
         await using var conn = await db.OpenAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         var group = await conn.QuerySingleOrDefaultAsync<GroupRow>(new CommandDefinition(

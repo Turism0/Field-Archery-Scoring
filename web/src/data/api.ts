@@ -39,6 +39,19 @@ function setServer(s: ServerState) { if (s !== serverState && serverState !== 'U
  */
 const TIMEOUT_MS = 20_000
 
+/**
+ * 3.2.51: a call that still goes out while the page is being put away (e.g. the screen locking), with no answer
+ * awaited. Used by a web-app host to tell the server it's going to sleep.
+ */
+export function sendKeepalive(method: string, path: string, token: string) {
+  try {
+    void fetch(BASE + path, {
+      method, keepalive: true, cache: 'no-store',
+      headers: { 'X-App-Version': `web/${APP_VERSION}`, Authorization: `Bearer ${token}` },
+    }).catch(() => { /* gone with the page: the server just sees it quiet */ })
+  } catch { /* not supported: the same */ }
+}
+
 export async function request<T = any>(method: string, path: string, body?: unknown, token?: string | null): Promise<T> {
   const abort = new AbortController()
   const timer = setTimeout(() => abort.abort(), TIMEOUT_MS)

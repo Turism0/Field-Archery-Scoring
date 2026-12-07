@@ -4,7 +4,7 @@
 // there's signal, matching is worked out here (domain/liveCheck.ts, as the app's LiveRules), and double / 3+ scorers
 // check by hand every 5 targets, reading the scores out or scanning each other's check QR.
 import { getKv, groupRounds, setKv } from './db'
-import { ApiError, request } from './api'
+import { ApiError, request, sendKeepalive } from './api'
 import { getAccount } from './account'
 import { addGroupRound, saveTarget, setGroupArcher, setGroupMember, setGroupStartTarget, setStatus, deleteRound } from './rounds'
 import { getRound } from './db'
@@ -49,7 +49,7 @@ export interface LiveState {
   offline: boolean
   /** 3.2.23: names you've given other archers (account id → name), shown instead of usernames. This browser only. */
   localNames?: Record<string, string>
-  /** 3.2.50: the host's phone hasn't been in touch for 30 seconds or so (someone on the Android app can take over). */
+  /** 3.2.50: the host's phone hasn't been in touch for 30 seconds or so (anyone who joined on a phone can take over). */
   hostQuiet?: boolean
 }
 
@@ -73,8 +73,60 @@ export const checked = (s: LiveState) => methodOf(s.method)?.checked ?? false
 export const member = (s: LiveState, id: string) => s.members.find(m => m.memberId === id)
 export const canScore = (s: LiveState, card: string) => s.status === 'STARTED' && !!member(s, card)?.scorers.includes(s.myMemberId)
 export const hasPhone = (m: LiveMember) => m.kind === 'HOST' || m.kind === 'JOINED'
-/** 3.2.50 (Pete): only the Android app hosts (a browser stops when the screen locks), so the web app never takes over. */
-export const canTakeOver = (_s: LiveState) => false
+/** A joined archer can take over if the host's phone has gone (3.2.51: the web app too, after a signal check). */
+export const canTakeOver = (s: LiveState) => !isHost(s) && s.myKind === 'JOINED' && s.status !== 'CLOSED'
+
+/** The host's member id, or undefined. */
+export const hostMemberId = (s: LiveState) => s.members.find(m => m.kind === 'HOST')?.memberId
+
+const WEAK_SIGNAL = "The signal isn't good enough here to host a live group from the web app (it can't share scores phone to phone like the Android app). Try again where the signal's better, or host from the Android app."
+
+/**
+ * 3.2.51 (Pete): a web-app host needs good signal for the whole round. Three quick calls to the server: all must be
+ * answered, the middle one within 1.5 seconds. Run before making a group or taking over as host.
+ */
+export async function signalCheck(): Promise<void> {
+  const times: number[] = []
+  for (let i = 0; i < 3; i++) {
+    const t0 = performance.now()
+    try { await request('GET', '/health') } catch { throw new ApiError(0, 'weak_signal', WEAK_SIGNAL) }
+    times.push(performance.now() - t0)
+  }
+  times.sort((a, b) => a - b)
+  if (times[1] > 1500) throw new ApiError(0, 'weak_signal', WEAK_SIGNAL)
+}
+
+/**
+ * 3.2.51 (Pete): while this browser hosts a group: keep the screen on where the browser allows it, and if the page
+ * is put away anyway (screen locked, another app), tell the server it's going to sleep, so the others aren't asked to
+ * take over unless it stays quiet for 10 minutes. Returns a function that stops it.
+ */
+export function keepHostAwake(gid: string): () => void {
+  let lock: { release(): Promise<void> } | null = null
+  let tok: string | null = null
+  const wake = async () => {
+    try { tok = await token() } catch { /* signed out */ }
+    try {
+      const wl = (navigator as any).wakeLock
+      if (document.visibilityState === 'visible' && wl && !lock) {
+        lock = await wl.request('screen')
+        ;(lock as any)?.addEventListener?.('release', () => { lock = null })
+      }
+    } catch { /* not allowed here (e.g. low battery): the sleep message covers it */ }
+  }
+  const onVisible = () => {
+    if (document.visibilityState === 'hidden') { if (tok) sendKeepalive('POST', `/api/groups/${gid}/sleep`, tok) }
+    else void wake()
+  }
+  document.addEventListener('visibilitychange', onVisible)
+  window.addEventListener('pagehide', onVisible)
+  void wake()
+  return () => {
+    document.removeEventListener('visibilitychange', onVisible)
+    window.removeEventListener('pagehide', onVisible)
+    try { void lock?.release() } catch { /* already gone */ }
+  }
+}
 export const cell = (s: LiveState, n: number, card: string) => s.cells[`${n}|${card}`]
 
 export function scorerNames(s: LiveState, card: string): string[] {
@@ -198,6 +250,7 @@ export async function leave(gid: string, started: boolean) {
 export async function takeOver(gid: string) {
   const info = await liveInfo(gid)
   if (!info) return
+  await signalCheck()   // 3.2.51
   await request('POST', `/api/groups/${gid}/host`, undefined, await token())
   await setInfo(gid, { ...info, host: true })
 }
