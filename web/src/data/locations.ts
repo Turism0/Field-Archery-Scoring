@@ -72,6 +72,13 @@ export async function setVenue(champs: string, year: number, venue: { locationId
   await refreshVenues()
 }
 
+/** 3.2.52 (Pete): Admins and the Owner take [year] off a championship (added for a year there wasn't one). Returns the rounds cleared. */
+export async function removeChampionshipYear(champs: string, year: number): Promise<number> {
+  const j = await authed(t => request('DELETE', `/api/championships/${champs}/${year}`, undefined, t))
+  await refreshVenues()
+  return j?.roundsCleared ?? 0
+}
+
 /** For a round at a championship: "NFAS Nationals 2025 · held at X" (the year from its date); null for other locations. */
 export function champLine(c: Championships | undefined, locationId: string | null | undefined, name: string | null | undefined, shootDate: string): string | null {
   const champs = locationId ? c?.locations[locationId] : undefined

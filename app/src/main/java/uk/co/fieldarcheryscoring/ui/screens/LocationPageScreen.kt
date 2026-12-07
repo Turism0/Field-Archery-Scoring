@@ -92,6 +92,7 @@ fun LocationPageScreen(
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
     val champYear by vm.year.collectAsStateWithLifecycle()   // 3.2.42
     var venueFor by remember { mutableStateOf<ChampYearEdit?>(null) }
+    var removeYear by remember { mutableStateOf<ChampYearEdit?>(null) }   // 3.2.52
     val askPrivate by vm.askPrivate.collectAsStateWithLifecycle()
     val askDelete by vm.askDelete.collectAsStateWithLifecycle()
     val mergeTargets by vm.mergeTargets.collectAsStateWithLifecycle()
@@ -182,7 +183,25 @@ fun LocationPageScreen(
 
     venueFor?.let { edit ->
         VenueDialog(edit, choices = remember { vm.venueChoices() }, onDismiss = { venueFor = null },
-            onSave = { y, id, name -> vm.setVenue(y, id, name); venueFor = null })
+            onSave = { y, id, name -> vm.setVenue(y, id, name); venueFor = null },
+            onRemoveYear = { removeYear = edit; venueFor = null })
+    }
+    // 3.2.52 (Pete): take a year off the championship (e.g. added for a year there wasn't one).
+    removeYear?.let { edit ->
+        val champName = (page as? Load.Ready)?.value?.location?.name ?: "this championship"
+        AlertDialog(
+            onDismissRequest = { removeYear = null },
+            title = { Text("Remove ${edit.year} from $champName?") },
+            text = {
+                Text(
+                    "For a year with no championship. Its venue and map pin are removed" +
+                        (if (edit.rounds > 0) ", and the ${edit.rounds} round${if (edit.rounds == 1) "" else "s"} here in ${edit.year} " +
+                            "lose this location (their archers can choose another)" else "") + ". This can't be undone.",
+                )
+            },
+            confirmButton = { TextButton(onClick = { edit.year?.let { vm.removeYear(it) }; removeYear = null }) { Text("Remove") } },
+            dismissButton = { TextButton(onClick = { removeYear = null }) { Text("Cancel") } },
+        )
     }
 
     Scaffold(
@@ -289,7 +308,7 @@ fun LocationPageScreen(
                                     years = data.location.years, year = champYear, canSetVenue = data.location.canSetVenue,
                                     onYear = vm::setYear,
                                     onMovePin = { y -> data.location.championship?.let { onMoveVenuePin(it, y) } },
-                                    onEditVenue = { y -> venueFor = ChampYearEdit(y?.year, y?.venueLocationId, y?.venueName) },
+                                    onEditVenue = { y -> venueFor = ChampYearEdit(y?.year, y?.venueLocationId, y?.venueName, y?.rounds ?: 0) },
                                 )
                             }
                         }
@@ -586,7 +605,7 @@ private fun SimilarPublicCard(
 
 
 /** 3.2.42: the venue being set for a championship year ([year] null: the Admin types the year). */
-private data class ChampYearEdit(val year: Int?, val venueId: String?, val venueName: String?)
+private data class ChampYearEdit(val year: Int?, val venueId: String?, val venueName: String?, val rounds: Int = 0)
 
 /**
  * 3.2.42 (Pete): a championship's page – choose a year (or all years; the stats below follow) and see where each year's
@@ -645,6 +664,7 @@ private fun VenueDialog(
     choices: List<uk.co.fieldarcheryscoring.domain.KnownPlace>,
     onDismiss: () -> Unit,
     onSave: (year: Int, venueId: String?, name: String?) -> Unit,
+    onRemoveYear: () -> Unit = {},
 ) {
     var yearText by remember { mutableStateOf(edit.year?.toString() ?: "") }
     var name by remember { mutableStateOf(edit.venueName ?: "") }
@@ -666,6 +686,10 @@ private fun VenueDialog(
                     supportingText = { Text(if (venueId != null) "A shoot location (on its page and the map)" else "Pick a shoot location below, or keep it as a name") })
                 matches.forEach { m ->
                     TextButton(onClick = { name = m.name; venueId = m.id }) { Text(m.name) }
+                }
+                // 3.2.52 (Pete): a year added by mistake (no championship that year).
+                if (edit.year != null) {
+                    TextButton(onClick = onRemoveYear) { Text("Remove ${edit.year} (no championship that year)", color = MaterialTheme.colorScheme.error) }
                 }
             }
         },

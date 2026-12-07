@@ -931,6 +931,21 @@ class LocationPageViewModel(private val repo: LocationPageRepository, saved: Sav
         }
     }
 
+    /** 3.2.52 (Pete): Admins and the Owner take [y] off this championship (e.g. added for a year there wasn't one). */
+    fun removeYear(y: Int) {
+        val champs = (_page.value as? Load.Ready)?.value?.location?.championship ?: return
+        viewModelScope.launch {
+            try {
+                val cleared = repo.removeChampionshipYear(champs, y)
+                _message.value = "$y removed" + if (cleared > 0) " ($cleared round${if (cleared == 1) "" else "s"} no longer here)." else "."
+                if (_year.value == y) setYear(null) else load()
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                _message.value = e.friendlyMessage()
+            }
+        }
+    }
+
     init { load() }
 
     fun load(showSpinner: Boolean = false) {

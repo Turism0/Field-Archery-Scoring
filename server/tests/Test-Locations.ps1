@@ -212,6 +212,15 @@ try {
         Expect "naming the venue keeps its pin" ($r.Status -eq 200 -and $v.named -and $null -ne $v.latitude) "($($v | ConvertTo-Json -Compress))"
         Call DELETE '/api/championships/venues/NATIONALS/1902' -Token $admin | Out-Null
 
+        # 3.2.52 (Pete): an Admin takes a year off a championship (1903: a test year nobody uses; rounds can't be that old,
+        # so only the venue is checked here).
+        $r = Call PUT '/api/championships/venues/NATIONALS/1903' @{ name = "zz_test Venue $tag" } -Token $admin
+        $r = Call DELETE '/api/championships/NATIONALS/1903' -Token $A
+        Expect "an archer can't remove a championship year" ($r.Status -eq 403) "($($r.Status))"
+        $r = Call DELETE '/api/championships/NATIONALS/1903' -Token $admin
+        $p = Call GET "/api/locations/$NAT/page" -Token $admin
+        Expect "an Admin removes a year: it's gone from the championship (3.2.52)" ($r.Status -eq 200 -and $r.Body.roundsCleared -eq 0 -and -not (@($p.Body.location.years) | Where-Object { $_.year -eq 1903 })) "($($r.Status) $($r.Body.roundsCleared))"
+
         # 3.2.48: a championship year in brief (for its venue pin).
         $r = Call GET '/api/championships/NATIONALS/2019/summary' -Token $A
         Expect "a championship year's summary" ($r.Status -eq 200 -and $null -ne $r.Body.app -and $r.Body.year -eq 2019) "($($r.Status) $($r.Body | ConvertTo-Json -Compress -Depth 4))"

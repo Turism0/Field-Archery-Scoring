@@ -662,6 +662,18 @@ function ChampionshipCard({ page, year, onYear, onChanged }: { page: loc.Locatio
       setEdit(null); onChanged()
     } catch (e) { toast(errorText(e)) } finally { setBusy(false) }
   }
+  // 3.2.52 (Pete): take a year off (added for a year there wasn't one).
+  const [removing, setRemoving] = useState<loc.ChampYear | null>(null)
+  async function removeYear(y: loc.ChampYear) {
+    setBusy(true)
+    try {
+      const cleared = await loc.removeChampionshipYear(page.location.championship!, y.year)
+      toast(`${y.year} removed${cleared ? ` (${cleared} round${cleared === 1 ? '' : 's'} no longer here)` : ''}.`)
+      setRemoving(null)
+      if (year === y.year) onYear(null)
+      onChanged()
+    } catch (e) { toast(errorText(e)) } finally { setBusy(false) }
+  }
   return <Card title="Championship" sub="Held somewhere different each year. A round here is that year's championship (from its date). The first archer to start a round here in a year puts that year's venue on the map where they are; they can move it.">
     {years.length > 0 && <div class="chips">
       <button class={`chip ${year == null ? 'on' : ''}`} onClick={() => onYear(null)}>All years</button>
@@ -686,6 +698,14 @@ function ChampionshipCard({ page, year, onYear, onChanged }: { page: loc.Locatio
       {edit && <Field label="Where it was held" help={edit.venueId ? 'A shoot location (on its page and the map)' : 'Pick a shoot location below, or keep it as a name'}>
         <input value={edit.name} maxLength={60} onInput={e => setEdit({ ...edit, name: (e.target as HTMLInputElement).value, venueId: null })} /></Field>}
       {matches.map(m => <button class="plain" style="text-align:left" onClick={() => setEdit({ ...edit!, name: m.name, venueId: m.id })}>{m.name}</button>)}
+      {edit?.fixedYear && <button class="plain danger" style="text-align:left" onClick={() => {
+        const y = years.find(x => String(x.year) === edit.year); setEdit(null); if (y) setRemoving(y)
+      }}>Remove {edit.year} (no championship that year)</button>}
+    </Dialog>
+    <Dialog open={!!removing} title={`Remove ${removing?.year} from ${page.location.name}?`} onClose={() => setRemoving(null)}
+      actions={<><button onClick={() => setRemoving(null)}>Cancel</button>
+        <button class="danger" disabled={busy} onClick={() => removing && removeYear(removing)}>Remove</button></>}>
+      For a year with no championship. Its venue and map pin are removed{removing?.rounds ? `, and the ${removing.rounds} round${removing.rounds === 1 ? '' : 's'} here in ${removing.year} lose this location (their archers can choose another)` : ''}. This can't be undone.
     </Dialog>
   </Card>
 }

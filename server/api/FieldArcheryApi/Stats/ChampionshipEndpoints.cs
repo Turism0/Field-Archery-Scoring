@@ -38,6 +38,7 @@ public static class ChampionshipEndpoints
         app.MapPost("/api/championships/venues/{champs}/{year:int}/pin", PlacePin).RequireAuthorization();   // 3.2.45
         app.MapPut("/api/championships/venues/{champs}/{year:int}/pin", MovePin).RequireAuthorization();
         app.MapGet("/api/championships/{champs}/{year:int}/summary", Summary).RequireAuthorization();   // 3.2.48
+        app.MapDelete("/api/championships/{champs}/{year:int}", RemoveYear).RequireAuthorization();   // 3.2.52
     }
 
     private sealed class ResultsRow { public string Status { get; set; } = ""; public int Entries { get; set; } public int Classes { get; set; } }
@@ -173,6 +174,35 @@ public static class ChampionshipEndpoints
         if (champs is not ("NATIONALS" or "3DS")) return Error(404, "no_such_championship", "That isn't a championship (NATIONALS or 3DS).");
         if (year is < 1900 or > 2200) return Error(400, "invalid_year", "The year must be 1900 to 2200.");
         return null;
+    }
+
+    /// <summary>
+    /// 3.2.52 (Pete): Admins and the Owner take a year off a championship, e.g. one added by mistake for a year with no
+    /// championship: its venue and pin go, and rounds (live groups, round requests) at the championship that year lose the
+    /// location, so their archers can choose another. Rounds are marked changed so phones download them.
+    /// </summary>
+    private static async Task<IResult> RemoveYear(string champs, int year, ClaimsPrincipal user, Db db, CancellationToken ct)
+    {
+        champs = champs.ToUpperInvariant();
+        if (VenueProblem(user, champs, year) is { } bad) return bad;
+        await using var conn = await db.OpenAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        var cleared = await conn.ExecuteScalarAsync<int>(new CommandDefinition("""
+            DECLARE @loc TABLE (LocationId UNIQUEIDENTIFIER PRIMARY KEY);
+            INSERT @loc SELECT LocationId FROM dbo.ShootLocation WHERE Championship = @champs;
+            UPDATE dbo.Round
+            SET LocationId = NULL, ClientUpdatedUtc = DATEADD(millisecond, 1, ClientUpdatedUtc), ServerUpdatedUtc = SYSUTCDATETIME()
+            WHERE LocationId IN (SELECT LocationId FROM @loc) AND YEAR(ShootDate) = @year;
+            DECLARE @rounds INT = @@ROWCOUNT;
+            UPDATE dbo.ScoreGroup SET LocationId = NULL, UpdatedUtc = SYSUTCDATETIME()
+            WHERE LocationId IN (SELECT LocationId FROM @loc) AND YEAR(ShootDate) = @year;
+            UPDATE dbo.RoundOffer SET LocationId = NULL, UpdatedUtc = SYSUTCDATETIME()
+            WHERE LocationId IN (SELECT LocationId FROM @loc) AND YEAR(ShootDate) = @year;
+            DELETE dbo.ChampVenue WHERE Champs = @champs AND [Year] = @year;
+            SELECT @rounds;
+            """, new { champs, year }, tx, cancellationToken: ct));
+        await tx.CommitAsync(ct);
+        return Results.Ok(new { champs, year, roundsCleared = cleared });
     }
 
     private static async Task<IResult> SetVenue(string champs, int year, VenueRequest req, ClaimsPrincipal user, Db db, CancellationToken ct)

@@ -354,6 +354,10 @@ class FieldArcheryApi(
         request("PUT", "/api/championships/venues/$champs/$year",
             JSONObject().apply { if (locationId != null) put("locationId", locationId) else put("name", name) }, token)
 
+    /** 3.2.52: Admins / Owner take a year off a championship (venue, pin, and the location on that year's rounds) → { roundsCleared }. */
+    suspend fun removeChampionshipYear(token: String, champs: String, year: Int): JSONObject =
+        request("DELETE", "/api/championships/$champs/$year", body = null, token = token)
+
     suspend fun clearChampionshipVenue(token: String, champs: String, year: Int): JSONObject =
         request("DELETE", "/api/championships/venues/$champs/$year", body = null, token = token)
 

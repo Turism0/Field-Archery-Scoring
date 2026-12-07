@@ -313,6 +313,17 @@ class LocationPageRepository(
         }
     }
 
+    /** 3.2.52: takes [year] off a championship (added by mistake); returns how many rounds lost the location. */
+    suspend fun removeChampionshipYear(champs: String, year: Int): Int {
+        val cleared = call { token ->
+            val json = api.removeChampionshipYear(token, champs, year)
+            championships?.setVenues(api.championshipVenues(token))
+            json.optInt("roundsCleared", 0)
+        }
+        changed()
+        return cleared
+    }
+
     suspend fun clearVenue(champs: String, year: Int) {
         call { token ->
             api.clearChampionshipVenue(token, champs, year)
