@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import { Bar, Card, Dialog, Field, Loading, back, errorText, go, one, toast, ukDate, useData, useDesktop, useLoad } from './common'
+import { Bar, Card, Dialog, Field, Loading, Select, back, errorText, go, one, toast, ukDate, useData, useDesktop, useLoad } from './common'
 import { getAccount } from '../data/account'
 import { getModel } from '../data/handicap'
 import { getRound } from '../data/db'
@@ -675,10 +675,9 @@ function ChampionshipCard({ page, year, onYear, onChanged }: { page: loc.Locatio
     } catch (e) { toast(errorText(e)) } finally { setBusy(false) }
   }
   return <Card title="Championship" sub="Held somewhere different each year. A round here is that year's championship (from its date). The first archer to start a round here in a year puts that year's venue on the map where they are; they can move it.">
-    {years.length > 0 && <div class="chips">
-      <button class={`chip ${year == null ? 'on' : ''}`} onClick={() => onYear(null)}>All years</button>
-      {years.map(y => <button class={`chip ${year === y.year ? 'on' : ''}`} onClick={() => onYear(y.year)}>{y.year}</button>)}
-    </div>}
+    {/* 3.2.53 (Pete): a drop-down for the year rather than a button for each one. */}
+    {years.length > 0 && <Select label="Year" value={year == null ? undefined : String(year)} none="All years"
+      options={years.map(y => String(y.year))} optionLabel={y => y} onChange={y => onYear(y ? Number(y) : null)} />}
     {shown.map(y => <div class="row between">
       <span>{y.year}: {y.venue?.name ? <>held at {y.venue.locationId ? <a href={`#/location/${y.venue.locationId}`}>{y.venue.name}</a> : y.venue.name}{y.venue.hasPin ? ' (on the map)' : ''}</>
           : y.venue?.hasPin ? 'venue on the map, not named yet' : 'venue not set yet'}

@@ -627,11 +627,19 @@ private fun ChampionshipCard(
             Text("Held somewhere different each year. A round here is that year's championship (from its date). The first archer to " +
                 "start a round here in a year puts that year's venue on the map where they are; they can move it.",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // 3.2.53 (Pete): a drop-down for the year rather than a chip for each one.
             if (years.isNotEmpty()) {
-                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    androidx.compose.material3.FilterChip(selected = year == null, onClick = { onYear(null) }, label = { Text("All years") })
-                    years.forEach { y ->
-                        androidx.compose.material3.FilterChip(selected = year == y.year, onClick = { onYear(y.year) }, label = { Text("${y.year}") })
+                var open by remember { mutableStateOf(false) }
+                Box {
+                    androidx.compose.material3.OutlinedButton(onClick = { open = true }) {
+                        Text("Year: ${year ?: "All years"}")
+                        Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null)
+                    }
+                    androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                        androidx.compose.material3.DropdownMenuItem(text = { Text("All years") }, onClick = { open = false; onYear(null) })
+                        years.forEach { y ->
+                            androidx.compose.material3.DropdownMenuItem(text = { Text("${y.year}") }, onClick = { open = false; onYear(y.year) })
+                        }
                     }
                 }
             }
