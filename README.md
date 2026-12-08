@@ -4,6 +4,10 @@ Android app for scoring field archery rounds (Big Game and Woodsman). Works full
 
 **Stack:** Kotlin, Jetpack Compose (Material 3), Room (SQLite), Navigation Compose, WorkManager, osmdroid (OpenStreetMap). minSdk 26, targetSdk 36, compileSdk 36. AGP 9.5.2 (built-in Kotlin 2.4), Gradle 9.6, KSP 2.3, Room 2.8.
 
+## SQL 025 (data only, 8 Dec)
+
+- **`025_champ_venue_2025.sql`** (run it once, any time; no app or API change): adds the 2025 NFAS Nationals (the 50th) at Dearne Valley FAC with its what3words pin, and moves the 2026 3Ds pin from the Belvoir estate to the entry form's what3words spot (only if nobody has moved it). From nfas.net Champs History and the entry info pages. No 2026 Nationals, and the 2027 3Ds are cancelled (Pete). It lists any venue set for a year with no champs, to remove on the championship's page. Nationals 2022 and 3Ds 2001 and 2010 are left as they are until checked against the magazines.
+
 ## Version 3.2.52
 
 - **3.2.52 (API, app and web app; no SQL): remove a championship year (Pete).** For a year added by mistake, when there was no Nationals or 3D Championships. On the championship's page, Admins and the Owner tap a year's **Change** / **Set venue**, then **Remove {year} (no championship that year)** and confirm. The year's venue and map pin are removed, and any rounds at the championship that year (and live groups or round requests) lose the location, so their archers can choose another; their phones download the change. The year then drops off the page. The championship itself (NFAS Nationals / NFAS 3D Championships) stays.
