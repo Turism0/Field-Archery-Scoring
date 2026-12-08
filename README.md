@@ -7,7 +7,7 @@ Android app for scoring field archery rounds (Big Game and Woodsman). Works full
 ## Version 3.2.53
 
 - **3.2.53 (app and web app; nothing changed in the API apart from its version; no SQL needed for the app): year drop-down on the champs pages (Pete).** On a championship's page the year is chosen from a drop-down (All years, then each year) instead of a button for every year.
-- **SQL 026 (data only, run any time):** `026_champ_venue_sites.sql` moves eight older champs venues from the town to the actual site named on nfas.net Champs History, found on OpenStreetMap: Nationals 1975 Norwood, Teversal; 1977 Black Bank Wood, Delamere; 1979 Amen Corner, Edwinstowe; 1980 Brokerswood; 1987 Close Wood, Meriden; 2002 Bigland Estate; 3Ds 2002 Wythop Hall Farm, Cockermouth; 2007 Blanchdown Woods, Tavistock. Only where nobody has renamed the venue or moved its pin.
+- **SQL 026 (data only, run any time):** `026_champ_venue_sites.sql` moves eight older champs venues from the town to the actual site named on nfas.net Champs History, found on OpenStreetMap: Nationals 1975 Norwood, Teversal; 1977 Black Bank Wood, Delamere; 1979 Amen Corner, Edwinstowe; 1980 Brokerswood; 1987 Close Wood, Meriden; 2002 Bigland Estate; 3Ds 2002 Wythop Hall Farm, Cockermouth; 2007 Blanchdown Woods, Tavistock. Only where nobody has renamed the venue or moved its pin. (8 Dec: fixed a collation error, Msg 468, on the first run; nothing had changed, so just run it again.)
 
 ## SQL 025 (data only, 8 Dec)
 

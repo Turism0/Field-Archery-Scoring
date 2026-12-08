@@ -17,8 +17,9 @@ END
 GO
 
 DECLARE @v TABLE (Champs VARCHAR(10) NOT NULL, [Year] SMALLINT NOT NULL,
-    OldName NVARCHAR(60) NOT NULL, OldLat DECIMAL(8, 5) NOT NULL, OldLon DECIMAL(8, 5) NOT NULL,
-    NewName NVARCHAR(60) NOT NULL, Lat DECIMAL(8, 5) NOT NULL, Lon DECIMAL(8, 5) NOT NULL);
+    -- Same collation as ChampVenue.VenueName (024), or comparing them fails (Msg 468).
+    OldName NVARCHAR(60) COLLATE Latin1_General_100_CI_AS NOT NULL, OldLat DECIMAL(8, 5) NOT NULL, OldLon DECIMAL(8, 5) NOT NULL,
+    NewName NVARCHAR(60) COLLATE Latin1_General_100_CI_AS NOT NULL, Lat DECIMAL(8, 5) NOT NULL, Lon DECIMAL(8, 5) NOT NULL);
 INSERT @v VALUES
     ('NATIONALS', 1975, N'Mansfield, Nottinghamshire', 53.14438, -1.19642, N'Norwood, Teversal, nr Mansfield', 53.16452, -1.28634),
     ('NATIONALS', 1977, N'Delamere Forest, Cheshire', 53.24229, -2.69228, N'Black Bank Wood, Delamere', 53.20338, -2.65525),
