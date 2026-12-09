@@ -1,4 +1,5 @@
 import { SystemPage } from './ui/Info'
+import { HelpList, HelpTopic } from './ui/Help'
 import { render } from 'preact'
 import './styles.css'
 import { Toasts, useDesktop, useRoute } from './ui/common'
@@ -51,6 +52,7 @@ function Screen({ parts, q }: { parts: string[]; q: URLSearchParams }) {
     case 'edit': return <><EditRound id={parts[1]} /></>
     case 'championships': return <><Handicaps /></>   // 3.2.35: now a tab under Handicaps
     case 'system': return <><SystemPage /></>
+    case 'help': return parts[1] ? <HelpTopic key={parts[1]} id={parts[1]} /> : <HelpList />   // 3.2.56
     case 'admin': return <>{parts[1] === 'duplicates' ? <AdminDuplicates /> : parts[1] === 'locations' ? <AdminLocations /> : parts[1] === 'handicap' ? <AdminHandicap /> : <Admin />}</>
     default: return desktop ? <Dashboard /> : <Home />
   }

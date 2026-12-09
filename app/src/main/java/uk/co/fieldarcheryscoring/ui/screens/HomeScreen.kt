@@ -96,6 +96,8 @@ fun HomeScreen(
     onAdmin: () -> Unit,
     onSystem: () -> Unit = {},
     onMap: () -> Unit,
+    /** 3.2.56 (Pete): Help. */
+    onHelp: () -> Unit = {},
     /** 3.2.40 (Pete): the sign-in page itself (one "Sign in" button everywhere). */
     onSignIn: () -> Unit = onProfile,
 ) {
@@ -257,6 +259,12 @@ fun HomeScreen(
                                 },
                                 onClick = onMap,
                                 badge = if (signedIn) similarLocations else 0,
+                            )
+                            HomeTileId.HELP -> HomeTile(
+                                icon = uk.co.fieldarcheryscoring.ui.components.HelpIcon,
+                                title = "Help",
+                                subtitle = "How to score, live groups, stats, handicaps and more",
+                                onClick = onHelp,
                             )
                             HomeTileId.SYSTEM -> HomeTile(
                                 icon = Icons.Filled.Lock,

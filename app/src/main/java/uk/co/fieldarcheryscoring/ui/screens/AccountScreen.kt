@@ -89,6 +89,7 @@ fun AccountScreen(vm: AccountViewModel, onBack: () -> Unit) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
+                actions = { uk.co.fieldarcheryscoring.ui.components.HelpAction("account") },   // 3.2.56
             )
         },
     ) { padding ->

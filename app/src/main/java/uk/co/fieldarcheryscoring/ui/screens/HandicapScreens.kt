@@ -114,6 +114,7 @@ fun HandicapCalculatorScreen(
                 TopAppBar(
                     title = { Text("Handicaps") },
                     navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
+                    actions = { uk.co.fieldarcheryscoring.ui.components.HelpAction("handicaps") },   // 3.2.56
                 )
                 PrimaryTabRow(selectedTabIndex = tab) {
                     tabs.forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t, maxLines = 1, softWrap = false) }) }

@@ -58,7 +58,7 @@ export function AccountScreen() {
   return (
     <>
       <Bar title={step === 'new' ? 'Create account' : step === 'reset' ? 'New password' : 'Sign in'}
-        onBack={step === 'name' ? undefined : () => { setStep('name'); setPassword(''); setConfirm('') }} />
+        onBack={step === 'name' ? undefined : () => { setStep('name'); setPassword(''); setConfirm('') }} help="account" />
       <main class="form">
         {step === 'name' && (
           <Card title="Username" sub="Enter your username to sign in, or choose one to create an account. No email needed.">
@@ -138,7 +138,7 @@ export function ProfileScreen() {
 
   return (
     <>
-      <Bar title="Profile" />
+      <Bar title="Profile" help="profile" />
       <main class="form">
         <Card title="Account" sub="Optional. Scoring works without it.">
           {account ? <>

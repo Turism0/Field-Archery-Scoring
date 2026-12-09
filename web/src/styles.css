@@ -329,3 +329,9 @@ label.check input { width: 20px; height: 20px; flex: none; }
 /* 3.2.43b: the location search-or-pick list on the new round screen. */
 .combolist { max-height: 280px; overflow-y: auto; border: 1px solid var(--outline-v); border-radius: 12px; padding: 4px 8px; margin-top: 4px; }
 .combolist button.plain { width: 100%; text-align: left; }
+
+/* 3.2.56 (Pete): help topics – the page's gap does the spacing. */
+.help-topic > p, .help-topic > ul, .help-topic > ol, .help-topic > h3 { margin: 0; }
+.help-topic > h3 { margin-top: 8px; font-weight: 600; }
+.help-topic li { margin: 4px 0; }
+header.bar button.help { font-weight: 700; }

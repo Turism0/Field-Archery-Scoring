@@ -88,6 +88,7 @@ fun StatsScreen(vm: StatsViewModel, onBack: () -> Unit, onOpenRound: (roundId: S
                     navigationIcon = {
                         IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
                     },
+                    actions = { uk.co.fieldarcheryscoring.ui.components.HelpAction("stats") },   // 3.2.56
                 )
                 PrimaryTabRow(selectedTabIndex = tab) {
                     tabs.forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) }) }

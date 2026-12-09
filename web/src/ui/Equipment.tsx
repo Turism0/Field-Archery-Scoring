@@ -67,7 +67,7 @@ export function EquipmentScreen() {
   const arrows = data.kit.arrows.filter(a => !a.deleted).sort((a, b) => arrowLabel(a).localeCompare(arrowLabel(b)))
   return (
     <>
-      <Bar title="Equipment" />
+      <Bar title="Equipment" help="equipment" />
       <main class="form">
         <div class="sub">New round offers the bows for the bow style you pick, and the arrows for that bow, starting on the ones
           you used last time. With only one, it's used without asking. Only you see your equipment. How you shoot with each bow and

@@ -26,14 +26,14 @@ export function Friends() {
 
   if (account === undefined) return <Bar title="Friends" />
   if (!account) return <>
-    <Bar title="Friends" />
+    <Bar title="Friends" help="friends" />
     <main><Card title="Sign in to use Friends" sub="Friends can see each other's finished scorecards and stats.">
       <button class="filled" onClick={() => go('/account')}>Sign in</button></Card></main>
   </>
 
   return (
     <>
-      <Bar title="Friends" />
+      <Bar title="Friends" help="friends" />
       <main>
         <Loading load={data} retry={retry}>{v => v && <div class="split"><div>
         <Card title="Add a friend" sub="They'll see your finished rounds once they accept, and you'll see theirs.">

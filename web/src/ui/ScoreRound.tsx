@@ -18,7 +18,7 @@ export function ScoreRound() {
   const ready = !profile || (!!profile.archerClass && !!profile.bowStyle)
   return (
     <>
-      <Bar title="Score a round" />
+      <Bar title="Score a round" help="scoreRound" />
       <main class="form">
         {ready ? <button class="filled wide" style="height:56px;font-size:17px" onClick={() => go('/type')}>＋ Start a new round</button>
           : <Card title="Set up your profile first" cls="err" sub="Your class and main bow style are filled in on each new round.">
@@ -38,7 +38,7 @@ export function ScoreRound() {
 export function RoundTypeScreen() {
   return (
     <>
-      <Bar title="Round type" />
+      <Bar title="Round type" help="roundType" />
       <main class="form">
         {(['BIG_GAME', 'WOODSMAN'] as RoundType[]).map(t => (
           <button class="tile" onClick={() => go(`/new?type=${t}`)}>

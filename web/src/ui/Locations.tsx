@@ -327,7 +327,7 @@ export function LocationMap({ pick, place, move = false, venue }: { pick?: strin
   const list = data.state === 'ready' && showShoot ? data.value ?? [] : []
   return (
     <>
-      <Bar title={venueTitle ? 'Move the venue pin' : place ? (move ? 'Move it on the map' : 'Put it on the map') : pick ? 'Choose the shoot location' : 'Shoot locations'}>
+      <Bar title={venueTitle ? 'Move the venue pin' : place ? (move ? 'Move it on the map' : 'Put it on the map') : pick ? 'Choose the shoot location' : 'Shoot locations'} help="map">
         {!pick && !place && !venueTitle && !placing && data.state === 'ready' && <button class="tonal" onClick={() => setPlacing(true)}>＋ New</button>}
       </Bar>
       <main>
@@ -417,7 +417,7 @@ export function LocationPageScreen({ id, startYear = null }: { id: string; start
   const title = data.state === 'ready' ? data.value.location.name : 'Shoot location'
   return (
     <>
-      <Bar title={title} />
+      <Bar title={title} help="location" />
       <main><Loading load={data} retry={retry}>{p => {
         const best = p.myRounds.length ? Math.max(...p.myRounds.map(r => r.totalPoints)) : null
         const classes = [...new Map(p.bowClasses.filter(b => b.archerClass && b.ageGroup)

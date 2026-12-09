@@ -226,6 +226,7 @@ fun ScoringScreen(
                         }
                     },
                     actions = {
+                        uk.co.fieldarcheryscoring.ui.components.HelpAction("scoring")   // 3.2.56
                         if (editing) TextButton(onClick = { vm.cancelEdits(onBack) }) { Text("Cancel") }
                         IconButton(onClick = { showCard = true }) {
                             Icon(Icons.AutoMirrored.Filled.List, contentDescription = "Scorecard")

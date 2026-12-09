@@ -101,6 +101,7 @@ fun LobbyScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
                 },
+                actions = { uk.co.fieldarcheryscoring.ui.components.HelpAction("lobby") },   // 3.2.56
             )
         },
     ) { padding ->

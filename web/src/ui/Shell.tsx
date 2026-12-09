@@ -17,6 +17,7 @@ const ROUTES: Record<TileId, { path: string; icon: string; match: string[] }> = 
   EQUIPMENT: { path: '/equipment', icon: '🏹', match: ['equipment', 'bow', 'arrows'] },
   FRIENDS: { path: '/friends', icon: '☺', match: ['friends', 'friend', 'friendcard', 'offer'] },
   LOCATIONS: { path: '/map', icon: '📍', match: ['map', 'location'] },
+  HELP: { path: '/help', icon: '?', match: ['help'] },   // 3.2.56
   ADMIN: { path: '/admin', icon: '⚙', match: ['admin'] },
   SYSTEM: { path: '/system', icon: '🔒', match: ['system'] },
 }

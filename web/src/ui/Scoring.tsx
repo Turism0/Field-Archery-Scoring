@@ -193,7 +193,7 @@ export function Scoring({ id, target: startTarget }: { id: string; target?: numb
     // 2.9.03 (Pete): the page is the phone's height; the target area scrolls only if it really can't fit.
     <div class="scoring">
       <Bar title={inGroup ? `Target ${n} · ${name}` : `Target ${n} of ${round.targetCount}`}
-        sub={(inGroup ? `of ${round.targetCount} · ` : '') + `${typeAndClass(round)} · ${ukDate(round.shootDate)}`} onBack={() => go('/')}
+        sub={(inGroup ? `of ${round.targetCount} · ` : '') + `${typeAndClass(round)} · ${ukDate(round.shootDate)}`} onBack={() => go('/')} help="scoring"
         start={editing ? <button style="padding:8px 12px;font-weight:600" onClick={saveEdits}>Save</button> : undefined}>
         {editing && <button style="padding:8px 12px" onClick={cancelEdits}>Cancel</button>}
         <button class="icon" aria-label="Scorecard" onClick={() => setAsk('card')}>☰</button>

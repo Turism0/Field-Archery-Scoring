@@ -50,7 +50,7 @@ export function Scorecard({ id }: { id: string }) {
   const editTarget = (n: number) => go(desktop ? `/grid/${round.id}` : `/score/${round.id}${n ? `?t=${n}` : ''}`)
   return (
     <>
-      <Bar title="Scorecard" sub={inGroup ? (own ? `You · group of ${group.length}` : `${memberName(round, names)} · ${roleLabel(round)}`) : undefined} onBack={() => go('/')}>
+      <Bar title="Scorecard" sub={inGroup ? (own ? `You · group of ${group.length}` : `${memberName(round, names)} · ${roleLabel(round)}`) : undefined} onBack={() => go('/')} help="scorecard">
         {!mirror && <button class="icon" aria-label="Edit scores" onClick={() => editTarget(0)}>✎</button>}
         {!mirror && <Menu items={[
           round.status === 'COMPLETED' && { text: inGroup ? 'Reopen group round' : 'Reopen round', onClick: () => setStatus(round, 'IN_PROGRESS') },

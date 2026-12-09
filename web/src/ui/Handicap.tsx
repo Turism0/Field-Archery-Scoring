@@ -38,7 +38,7 @@ export function Handicaps({ tab: startTab = 0, champs }: { tab?: number; champs?
   const me = useMe()
   return (
     <>
-      <Bar title="Handicaps" />
+      <Bar title="Handicaps" help="handicaps" />
       {/* 3.2.40 (Pete): short names so all four fit on a phone (the Results tab is headed "Championships"). */}
       <Tabs tabs={['Mine', 'Multipliers', 'Calculator', 'Results']} value={tab} onChange={setTab} />
       <main>

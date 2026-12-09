@@ -45,7 +45,7 @@ export function Join({ code: startCode }: { code: string }) {
 
   return (
     <>
-      <Bar title="Join a live group" />
+      <Bar title="Join a live group" help="join" />
       <main class="form">
         {!account && <div class="card err row between"><span>Sign in to join a live group.</span><button onClick={() => go('/account')}>Sign in</button></div>}
         <Card title="Group code" sub="Scan the QR on the host's phone, or type the 6-character code. You need to be signed in, and the web app needs signal for live groups.">
@@ -142,7 +142,7 @@ export function Lobby({ groupId }: { groupId: string }) {
 
   return (
     <>
-      <Bar title="Live group" onBack={() => go('/')} />
+      <Bar title="Live group" onBack={() => go('/')} help="lobby" />
       <main class="form">
         <Card title="Join code" sub="Others tap Score a round → Join a live group, then scan this or type the code. Works for 24 hours.">
           <div class="code" style="font-size:40px;text-align:center">{s.code.slice(0, 3)} {s.code.slice(3)}</div>

@@ -122,11 +122,12 @@ if (!string.IsNullOrWhiteSpace(publicHost))
         var host = ctx.Request.Host.Host;
         var path = ctx.Request.Path.Value ?? "/";
         var isGet = HttpMethods.IsGet(ctx.Request.Method) || HttpMethods.IsHead(ctx.Request.Method);
-        // 3.2.55 (Pete): / on the public address is the website's home page (wwwroot/home.html: what the app is, Google
+        // 3.2.56 (Pete): / on the public address is the website's home page (wwwroot/home.html: what the app is, Google
         // Play, the iPhone web app), so archers find it on Google. It used to go straight to the web app at /app/.
         if (isGet && string.Equals(host, publicHost, StringComparison.OrdinalIgnoreCase) && path == "/")
             ctx.Request.Path = "/home.html";
         var page = path is "/privacy" or "/delete-account" or "/app" or "/app/" ||
+                   (path.StartsWith("/help", StringComparison.OrdinalIgnoreCase) && !Path.HasExtension(path)) ||   // 3.2.56
                    (path.StartsWith("/app/", StringComparison.OrdinalIgnoreCase) && (!Path.HasExtension(path) || path.EndsWith(".html", StringComparison.OrdinalIgnoreCase)));
         if (isGet && page && redirectFrom.Any(h => string.Equals(h, host, StringComparison.OrdinalIgnoreCase)))
         {
@@ -165,7 +166,7 @@ app.UseAuthorization();
 
 app.MapGet("/", () => Results.Text($"Field Archery Scoring API {ApiInfo.Version}"));
 
-// 3.2.55 (Pete): search engines. The public address lists its pages (the home page, privacy policy, the web app); the
+// 3.2.56 (Pete): search engines. The public address lists its pages (the home page, help, privacy policy, the web app); the
 // API's own address asks not to be indexed at all.
 app.MapGet("/robots.txt", (HttpContext ctx) =>
 {
@@ -174,10 +175,16 @@ app.MapGet("/robots.txt", (HttpContext ctx) =>
         ? $"User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /delete-account\nSitemap: https://{publicHost}/sitemap.xml\n"
         : "User-agent: *\nDisallow: /\n", "text/plain");
 });
-app.MapGet("/sitemap.xml", () =>
+app.MapGet("/sitemap.xml", (IWebHostEnvironment env) =>
 {
     var site = $"https://{(string.IsNullOrWhiteSpace(publicHost) ? "fieldarcheryscoring.fnurble.co.uk" : publicHost)}";
-    var urls = new[] { "/", "/app/", "/privacy" }.Select(u => $"  <url><loc>{site}{u}</loc></url>");
+    // 3.2.56 (Pete): the help pages too (wwwroot/help/<topic>/index.html, made by help/build.mjs).
+    var helpDir = Path.Combine(env.WebRootPath ?? "wwwroot", "help");
+    var help = Directory.Exists(helpDir)
+        ? Directory.GetDirectories(helpDir).Where(d => File.Exists(Path.Combine(d, "index.html")))
+            .Select(d => $"/help/{Path.GetFileName(d)}/").Order(StringComparer.Ordinal)
+        : Enumerable.Empty<string>();
+    var urls = new[] { "/", "/help/", "/app/", "/privacy" }.Concat(help).Select(u => $"  <url><loc>{site}{u}</loc></url>");
     return Results.Text("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n" +
         string.Join("\n", urls) + "\n</urlset>\n", "application/xml");
 });
@@ -239,5 +246,5 @@ app.Run();
 // 3.2.15: every API change must keep older apps working; see docs/API_COMPATIBILITY.md and run server/tests/Test-OldApps.ps1.
 static class ApiInfo
 {
-    public const string Version = "3.2.55";
+    public const string Version = "3.2.56";
 }

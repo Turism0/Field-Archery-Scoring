@@ -4,6 +4,13 @@ Android app for scoring field archery rounds (Big Game and Woodsman). Works full
 
 **Stack:** Kotlin, Jetpack Compose (Material 3), Room (SQLite), Navigation Compose, WorkManager, osmdroid (OpenStreetMap). minSdk 26, targetSdk 36, compileSdk 36. AGP 9.5.2 (built-in Kotlin 2.4), Gradle 9.6, KSP 2.3, Room 2.8.
 
+## Version 3.2.56
+
+- **3.2.56 (API, app and web app; no SQL): help (Pete).**
+  - **One source:** `help/content.mjs` holds every help topic (14: getting started, starting a round, scoring, Woodsman, groups and live groups, scorecards and history, stats, handicaps, shoot locations, equipment, friends, account and privacy, the web app on iPhone and computer, problems). `node help/build.mjs` writes `app/src/main/assets/help.json`, `web/src/help.json` and the website pages; edit the source, not the outputs. Each topic has the text shown everywhere and extra detail and screenshots for the website only.
+  - **Android and web app:** a **Help** tile on Home (after Shoot locations; in the desktop sidebar too) with the list of topics, and a **?** at the top of the main screens (Score a round, Round type, New round, scoring, live group lobby and join, scorecard, Score history, Stats, Handicaps, the map and location pages, Equipment, Friends, Profile and Sign in; Add a round on a computer) that opens that screen's topic. Built in, so it works with no signal; each topic links to the website for more.
+  - **Website:** full documentation at https://fieldarcheryscoring.fnurble.co.uk/help/ (a page per topic at /help/<topic>/, with demo screenshots in `wwwroot/help/img`), linked from the home page and added to `/sitemap.xml`. Help pages opened at the API's address go to the public address.
+
 ## Version 3.2.55
 
 - **3.2.55 (API, app and web app; no SQL): a public home page, and small fixes (Pete).**

@@ -10,6 +10,8 @@ enum class HomeTileId(val title: String) {
     EQUIPMENT("Equipment"),
     FRIENDS("Friends"),
     LOCATIONS("Shoot locations"),
+    /** 3.2.56 (Pete): help topics, built into the app. */
+    HELP("Help"),
     ADMIN("Admin"),
     /** 3.2.34 (Pete): the Owner only – versions, database and server status. */
     SYSTEM("System"),

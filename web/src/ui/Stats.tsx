@@ -43,7 +43,7 @@ export function Stats() {
   const shown = rounds.filter(r => matchesFilter(filter, r, now))
   return (
     <>
-      <Bar title="Stats" />
+      <Bar title="Stats" help="stats" />
       <Tabs tabs={['Bests', 'Trends', 'Seasons', 'Analysis']} value={tab} onChange={setTab} />
       <main>
         {!rounds.length ? <p class="sub" style="text-align:center">Finish a round to see your stats.</p> : <>

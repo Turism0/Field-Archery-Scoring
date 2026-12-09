@@ -52,7 +52,7 @@ export function History() {
 
   return (
     <>
-      <Bar title="Score history">
+      <Bar title="Score history" help="history">
         {desktop && rounds.length > 0 && <button class="tonal" disabled={!list.length} onClick={() => setExporting(true)}>⤓ Export</button>}
       </Bar>
       <main>

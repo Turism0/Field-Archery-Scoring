@@ -72,6 +72,7 @@ fun ProfileScreen(vm: ProfileViewModel, onBack: () -> Unit, onAccount: () -> Uni
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
                 },
+                actions = { uk.co.fieldarcheryscoring.ui.components.HelpAction("profile") },   // 3.2.56
             )
         },
         bottomBar = { BottomActionBar(text = "Save", enabled = profile != null) { vm.save(onBack) } },

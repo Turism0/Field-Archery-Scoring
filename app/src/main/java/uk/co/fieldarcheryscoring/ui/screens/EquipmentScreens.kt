@@ -70,6 +70,7 @@ fun EquipmentScreen(vm: EquipmentViewModel, onBack: () -> Unit, onBow: (String) 
             TopAppBar(
                 title = { Text("Equipment") },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
+                actions = { uk.co.fieldarcheryscoring.ui.components.HelpAction("equipment") },   // 3.2.56
             )
         },
     ) { padding ->

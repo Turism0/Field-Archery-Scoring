@@ -1,9 +1,9 @@
 // How Home is arranged (as the app's HomeLayout.kt): the tiles' order and any hidden. Kept on this device only.
-export const TILES = ['SCORE', 'HISTORY', 'STATS', 'HANDICAP', 'EQUIPMENT', 'FRIENDS', 'LOCATIONS', 'ADMIN', 'SYSTEM'] as const
+export const TILES = ['SCORE', 'HISTORY', 'STATS', 'HANDICAP', 'EQUIPMENT', 'FRIENDS', 'LOCATIONS', 'HELP', 'ADMIN', 'SYSTEM'] as const   // 3.2.56: Help
 export type TileId = typeof TILES[number]
 export const TILE_TITLES: Record<TileId, string> = {
   SCORE: 'Score a round', HISTORY: 'Score history', STATS: 'Stats', HANDICAP: 'Handicaps', EQUIPMENT: 'Equipment',
-  FRIENDS: 'Friends', LOCATIONS: 'Shoot locations', ADMIN: 'Admin', SYSTEM: 'System',
+  FRIENDS: 'Friends', LOCATIONS: 'Shoot locations', HELP: 'Help', ADMIN: 'Admin', SYSTEM: 'System',
 }
 export const canHide = (id: TileId) => id !== 'SCORE'
 

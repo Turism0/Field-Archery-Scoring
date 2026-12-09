@@ -128,7 +128,7 @@ export function PaperEntry({ id }: { id?: string }) {
   const half = Math.ceil(rows.length / 2)
   return (
     <>
-      <Bar title={existing ? 'Edit scores' : 'Add a round'} />
+      <Bar title={existing ? 'Edit scores' : 'Add a round'} help="paper" />
       <main>
         <div class="split"><div>
           <Card title="Round" sub={existing ? undefined : 'A round shot and scored on paper (or scored before): fill in the details, then each target\'s points.'}>

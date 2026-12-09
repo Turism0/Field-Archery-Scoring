@@ -108,6 +108,7 @@ fun ScorecardScreen(
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
                 },
                 actions = {
+                    uk.co.fieldarcheryscoring.ui.components.HelpAction("scorecard")   // 3.2.56
                     // 3.2.40 (Pete): the only "Edit scores" (the floating button covered the scores).
                     IconButton(onClick = { onEdit(0) }) { Icon(Icons.Filled.Edit, contentDescription = "Edit scores") }
                     Box {

@@ -212,6 +212,7 @@ fun LocationPageScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
                 },
+                actions = { uk.co.fieldarcheryscoring.ui.components.HelpAction("location") },   // 3.2.56
             )
         },
     ) { padding ->

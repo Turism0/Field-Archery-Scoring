@@ -94,7 +94,7 @@ export function NewRound({ type }: { type: RoundType }) {
 
   return (
     <>
-      <Bar title="New round" sub={ROUND_TYPE_NAMES[type]}>
+      <Bar title="New round" sub={ROUND_TYPE_NAMES[type]} help="newRound">
         <button class="icon" aria-label="Edit profile" onClick={() => go('/profile')}>✎</button>
       </Bar>
       <main class="form">

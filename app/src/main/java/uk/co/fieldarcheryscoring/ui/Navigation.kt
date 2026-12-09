@@ -56,7 +56,11 @@ fun FieldArcheryNavHost() {
     // 3.2.42 (Pete): the championship venues, for every location line ("NFAS Nationals 2025 · held at X").
     val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as uk.co.fieldarcheryscoring.FieldArcheryApp
     val champs by app.container.championshipStore.state.collectAsState()
-    CompositionLocalProvider(uk.co.fieldarcheryscoring.ui.components.LocalChampionships provides champs) {
+    CompositionLocalProvider(
+        uk.co.fieldarcheryscoring.ui.components.LocalChampionships provides champs,
+        // 3.2.56 (Pete): every screen's ? opens its help topic.
+        uk.co.fieldarcheryscoring.ui.components.LocalOpenHelp provides { topic: String -> nav.navigate("help/$topic") },
+    ) {
         NavHost(navController = nav, startDestination = "home") {
             composable("home") {
                 HomeScreen(
@@ -71,6 +75,7 @@ fun FieldArcheryNavHost() {
                     onAdmin = { nav.navigate("admin") },
                     onSystem = { nav.navigate("system") },
                     onMap = { nav.navigate("map") },
+                    onHelp = { nav.navigate("help") },
                     onSignIn = { nav.navigate("account") },
                 )
             }
@@ -172,6 +177,18 @@ fun FieldArcheryNavHost() {
             }
             // Admin menu: Admins and the Owner only (the tile is hidden for everyone else; the server checks too).
             // 3.2.34 (Pete): the Owner's System tile.
+            // 3.2.56 (Pete): help, built into the app.
+            composable("help") {
+                uk.co.fieldarcheryscoring.ui.screens.HelpListScreen(onBack = { nav.popBackStack() }, onOpen = { nav.navigate("help/$it") })
+            }
+            composable("help/{topic}", arguments = listOf(navArgument("topic") { type = NavType.StringType })) { entry ->
+                uk.co.fieldarcheryscoring.ui.screens.HelpTopicScreen(
+                    topicId = entry.arguments?.getString("topic").orEmpty(),
+                    onBack = { nav.popBackStack() },
+                    onOpen = { nav.navigate("help/$it") },
+                    onAll = { nav.navigate("help") { popUpTo("help") { inclusive = true } } },
+                )
+            }
             composable("system") {
                 SystemScreen(vm = appViewModel { c, _ -> JsonPageViewModel { c.adminRepository.system() } }, onBack = { nav.popBackStack() })
             }

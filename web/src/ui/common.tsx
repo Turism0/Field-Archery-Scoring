@@ -2,6 +2,10 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { onChange } from '../data/db'
+import helpData from '../help.json'
+
+/** 3.2.56: the help topic a screen's ? opens. */
+const helpTopic = (screen: string) => (helpData.screens as Record<string, string>)[screen] ?? 'start'
 
 // ---- routing: #/score/<id>?t=3 ----
 export function useRoute(): string {
@@ -58,8 +62,10 @@ export function useDesktop(): boolean {
 const TOP_LEVEL = ['/', '/add', '/new', '/join', '/history', '/stats', '/handicap', '/friends', '/map', '/admin', '/profile']
 const isTopLevel = () => TOP_LEVEL.includes((location.hash.slice(1) || '/').split('?')[0])
 
-export function Bar({ title, sub, onBack, start, children }: {
+export function Bar({ title, sub, onBack, start, help, children }: {
   title: string; sub?: string; onBack?: (() => void) | false
+  /** 3.2.56 (Pete): this screen's name in the help (help.json "screens"): a ? that opens its topic. */
+  help?: string
   /** Shown instead of the back arrow (3.2.07: Cancel while editing a finished round). */
   start?: ComponentChildren
   children?: ComponentChildren
@@ -71,6 +77,7 @@ export function Bar({ title, sub, onBack, start, children }: {
       {start ?? (onBack !== false && <button class="icon" aria-label="Back" onClick={onBack ?? back}>←</button>)}
       {sub ? <div class="titles"><h1>{title}</h1><div class="sub">{sub}</div></div> : <h1>{title}</h1>}
       {children}
+      {help && <button class="icon help" aria-label="Help" title="Help" onClick={() => go(`/help/${helpTopic(help)}`)}>?</button>}
     </header>
   )
 }

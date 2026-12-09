@@ -136,6 +136,7 @@ fun NewRoundScreen(
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
                 },
                 actions = {
+                    uk.co.fieldarcheryscoring.ui.components.HelpAction("newRound")   // 3.2.56
                     IconButton(onClick = onEditProfile) { Icon(Icons.Filled.Edit, contentDescription = "Edit profile") }
                 },
             )
