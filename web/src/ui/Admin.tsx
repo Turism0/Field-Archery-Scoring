@@ -96,10 +96,13 @@ export function AdminDuplicates() {
       <Bar title="Possible duplicates" />
       <main>
         <Card title="Check these" sub={'Locations within a quarter mile of each other, or with the same or a similar name. Merge the duplicate into the one to keep, or tap "Different places" so they stop showing.'} />
-        <Loading load={data} retry={retry}>{pairs => <>
-          {!pairs.length && <p class="sub">Nothing to check. All locations look distinct.</p>}
-          <div class="grid2">{pairs.map(p => (
-            <div class="card low">
+        <Loading load={data} retry={retry}>{pairs => {
+          // 3.2.54 (Pete): pairs said to be different places aren't alerts, but stay below so they can still be merged.
+          const alerts = pairs.filter(p => !p.settled), settled = pairs.filter(p => p.settled)
+          const card = (p: admin.DuplicatePair) => (
+            <div class={p.settled ? 'card' : 'card low'}>
+              {p.settled === 'archer' && <div class="sub"><b>The archer says these are different places</b></div>}
+              {p.settled === 'admin' && <div class="sub"><b>Approved as different places</b></div>}
               <div class="sub">{p.reasons.map(r => REASONS[r] ?? r).join(' · ')} · {p.distanceMetres == null ? 'one has no map pin' : `${p.distanceMetres < 1000 ? `${p.distanceMetres} m` : `${(p.distanceMetres / 1000).toFixed(1)} km`} apart`}</div>
               {[p.a, p.b].map((l, i) => <div><b>{i + 1}. {l.name}</b>{l.isPrivate && <span class="sub"> · PRIVATE</span>}{l.latitude == null && <span class="sub"> · NO MAP PIN</span>}<div class="sub">{locLine(l)}</div></div>)}
               <div class="row">
@@ -107,10 +110,18 @@ export function AdminDuplicates() {
                 <button class="outlined" disabled={busy || p.a.isPrivate} onClick={() => setMerge([p.b, p.a])}>Keep 1st</button>
               </div>
               {(p.a.isPrivate || p.b.isPrivate) && <div class="sub">Private locations are only shown to Admins when they clash with a public one. Keep the public one to merge the private one into it, or mark them as different places.</div>}
-              <button disabled={busy} onClick={() => act(() => admin.approve(p), 'Marked as different places.')}>Different places – stop flagging</button>
+              {p.settled !== 'admin' && <button disabled={busy} onClick={() => act(() => admin.approve(p), 'Marked as different places.')}>{p.settled === 'archer' ? 'Agree – different places' : 'Different places – stop flagging'}</button>}
             </div>
-          ))}</div>
-        </>}</Loading>
+          )
+          return <>
+            {!alerts.length && <p class="sub">Nothing to check. All locations look distinct.</p>}
+            <div class="grid2">{alerts.map(card)}</div>
+            {settled.length > 0 && <>
+              <Card title="Said to be different places" sub="These aren't flagged any more, but you can still merge them if they turn out to be the same place." />
+              <div class="grid2">{settled.map(card)}</div>
+            </>}
+          </>
+        }}</Loading>
       </main>
       <MergeDialog pair={merge} onClose={() => setMerge(null)} onMerge={(dup, keep) => act(async () => toast(`Merged: ${await admin.merge(dup.id, keep.id)} rounds moved.`))} />
     </>

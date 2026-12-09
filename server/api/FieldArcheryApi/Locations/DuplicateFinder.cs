@@ -7,7 +7,10 @@ namespace FieldArcheryApi.Locations;
 /// <summary>
 /// Finds pairs of live shoot locations that might be the same place: within the catchment of each
 /// other, or with the same or a similar name (ignoring case, punctuation and words like "Archers",
-/// "Bowmen", "Club", "Field"). Pairs an Admin has approved as different are left out.
+/// "Bowmen", "Club", "Field").
+/// 3.2.54 (Pete): every pair is found, with [Pair.Settled] saying whether it has been answered: "archer" when the
+/// private location's archer said it's a different place (not-same), "admin" when an Admin approved it as different
+/// places. Settled pairs don't count as alerts, but stay listed (lower down) so an Admin can still merge them later.
 /// Name-only locations (3.0, no map pin) can't be nearby anything, so they're paired on their names only.
 /// Private locations (2.0.17) are only flagged against a public location: that's the one time Admins see a private
 /// location, so they can merge it or mark it as a different place. Two private locations are never paired.
@@ -16,8 +19,11 @@ public static class DuplicateFinder
 {
     public sealed record Loc(Guid LocationId, string Name, decimal? Latitude, decimal? Longitude, bool IsPrivate, string? CreatedBy, int Rounds);
 
-    /// <summary>[DistanceMetres] null when either has no map pin (3.0).</summary>
-    public sealed record Pair(Loc A, Loc B, int? DistanceMetres, IReadOnlyList<string> Reasons);
+    /// <summary>[DistanceMetres] null when either has no map pin (3.0). [Settled] null (an alert), "archer" or "admin" (3.2.54).</summary>
+    public sealed record Pair(Loc A, Loc B, int? DistanceMetres, IReadOnlyList<string> Reasons, string? Settled = null);
+
+    public const string SettledByArcher = "archer";
+    public const string SettledByAdmin = "admin";
 
     /// <summary>Words that don't tell clubs apart.</summary>
     private static readonly HashSet<string> CommonWords =
@@ -40,6 +46,11 @@ public static class DuplicateFinder
             "SELECT LocationLowId, LocationHighId FROM dbo.LocationPairApproval;", cancellationToken: ct)))
             .SelectMany(p => new[] { (p.Low, p.High), (p.High, p.Low) })
             .ToHashSet();
+        // 3.2.54: the archer said their private location (first) isn't the same place as the public one (second).
+        var archerSaid = (await conn.QueryAsync<(Guid Private, Guid Public)>(new CommandDefinition(
+            "SELECT LocationId, PublicLocationId FROM dbo.LocationNotSame;", cancellationToken: ct)))
+            .SelectMany(p => new[] { (p.Private, p.Public), (p.Public, p.Private) })
+            .ToHashSet();
 
         var keys = locs.ToDictionary(l => l.LocationId, l => Key(l.Name));
         var pairs = new List<Pair>();
@@ -49,7 +60,6 @@ public static class DuplicateFinder
             {
                 var a = locs[i];
                 var b = locs[j];
-                if (approved.Contains((a.LocationId, b.LocationId))) continue;
                 if (a.IsPrivate && b.IsPrivate) continue;   // only private vs public counts as a conflict
 
                 int? metres = a.Latitude is { } aLat && a.Longitude is { } aLon && b.Latitude is { } bLat && b.Longitude is { } bLon
@@ -62,14 +72,24 @@ public static class DuplicateFinder
                 if (ka == kb) reasons.Add("same_name");
                 else if (Similar(ka, kb)) reasons.Add("similar_name");
 
-                if (reasons.Count > 0) pairs.Add(new Pair(a, b, metres, reasons));
+                if (reasons.Count == 0) continue;
+                var settled = approved.Contains((a.LocationId, b.LocationId)) ? SettledByAdmin
+                    : (a.IsPrivate || b.IsPrivate) && archerSaid.Contains((a.LocationId, b.LocationId)) ? SettledByArcher
+                    : null;
+                pairs.Add(new Pair(a, b, metres, reasons, settled));
             }
         }
-        // Most likely duplicates first: both reasons, then nearest.
-        return pairs.OrderByDescending(p => p.Reasons.Count).ThenBy(p => p.DistanceMetres ?? int.MaxValue).ToList();
+        // Alerts first, then the ones the archer answered, then the ones an Admin approved (3.2.54); within each, the
+        // most likely duplicates first: both reasons, then nearest.
+        return pairs
+            .OrderBy(p => p.Settled switch { null => 0, SettledByArcher => 1, _ => 2 })
+            .ThenByDescending(p => p.Reasons.Count).ThenBy(p => p.DistanceMetres ?? int.MaxValue).ToList();
     }
 
-    /// <summary>True if the two locations are a possible duplicate pair right now (in either order).</summary>
+    /// <summary>
+    /// True if the two locations are a possible duplicate pair right now (in either order), answered or not: 3.2.54 (Pete)
+    /// an Admin can still merge a pair that was said to be different places.
+    /// </summary>
     public static async Task<bool> IsPairAsync(SqlConnection conn, int catchmentMetres, Guid x, Guid y, CancellationToken ct) =>
         (await FindAsync(conn, catchmentMetres, ct)).Any(p =>
             (p.A.LocationId == x && p.B.LocationId == y) || (p.A.LocationId == y && p.B.LocationId == x));

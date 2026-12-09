@@ -13,8 +13,12 @@ export interface AdminLocation {
   /** 3.2.42 (Pete): NATIONALS or 3DS – a championship location: can't be renamed, put on the map or merged. */
   championship: string | null
 }
-/** distanceMetres null when either has no map pin (3.0): paired on their names. */
-export interface DuplicatePair { a: AdminLocation; b: AdminLocation; distanceMetres: number | null; reasons: string[] }
+/**
+ * distanceMetres null when either has no map pin (3.0): paired on their names.
+ * 3.2.54 (Pete): settled null = an alert; 'archer' = the archer said it's a different place; 'admin' = approved as
+ * different places. Settled pairs aren't alerts, but can still be merged.
+ */
+export interface DuplicatePair { a: AdminLocation; b: AdminLocation; distanceMetres: number | null; reasons: string[]; settled: 'archer' | 'admin' | null }
 
 const toLoc = (l: any): AdminLocation => ({
   id: l.locationId, name: l.name, latitude: l.latitude ?? null, longitude: l.longitude ?? null, createdUtc: l.createdUtc ?? null,
@@ -37,10 +41,10 @@ export async function locations(): Promise<AdminLocation[]> {
   return (await authed(t => request('GET', '/api/admin/locations', undefined, t))).locations.map(toLoc)
 }
 export async function duplicates(): Promise<DuplicatePair[]> {
-  const list: DuplicatePair[] = (await authed(t => request('GET', '/api/admin/locations/duplicates', undefined, t))).pairs.map((p: any) => ({
-    a: toLoc(p.a), b: toLoc(p.b), distanceMetres: p.distanceMetres ?? null, reasons: p.reasons ?? [],
+  const list: DuplicatePair[] = (await authed(t => request('GET', '/api/admin/locations/duplicates?all=true', undefined, t))).pairs.map((p: any) => ({
+    a: toLoc(p.a), b: toLoc(p.b), distanceMetres: p.distanceMetres ?? null, reasons: p.reasons ?? [], settled: p.settled ?? null,
   }))
-  await setKv('duplicateLocations', list.length)
+  await setKv('duplicateLocations', list.filter(p => !p.settled).length)   // 3.2.54: alerts only
   return list
 }
 export const approve = (p: DuplicatePair) => authed(t => request('POST', '/api/admin/locations/duplicates/approve', { aId: p.a.id, bId: p.b.id }, t))

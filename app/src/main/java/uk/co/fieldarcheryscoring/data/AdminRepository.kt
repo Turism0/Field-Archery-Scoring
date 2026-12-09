@@ -37,7 +37,19 @@ data class AdminLocation(
 
 /** Two locations that might be the same place. [reasons]: nearby, same_name, similar_name. */
 /** [distanceMetres] null when either has no map pin (3.0): paired on their names. */
-data class DuplicatePair(val a: AdminLocation, val b: AdminLocation, val distanceMetres: Int?, val reasons: List<String>)
+/**
+ * 3.2.54 (Pete): [settled] null = an alert to check; "archer" = the private location's archer said it's a different
+ * place; "admin" = an Admin approved them as different places. Settled pairs aren't alerts but can still be merged.
+ */
+data class DuplicatePair(
+    val a: AdminLocation,
+    val b: AdminLocation,
+    val distanceMetres: Int?,
+    val reasons: List<String>,
+    val settled: String? = null,
+) {
+    val isAlert: Boolean get() = settled == null
+}
 
 /**
  * Admin menu, straight from the server (nothing stored on the phone). Needs signal.
@@ -93,7 +105,7 @@ class AdminRepository(private val api: FieldArcheryApi, private val accounts: Ac
         }
     }
 
-    /** Possible duplicates, most likely first. Also updates the badge count. */
+    /** Possible duplicates: alerts first, then answered pairs (3.2.54). Also updates the badge count. */
     suspend fun duplicates(): List<DuplicatePair> = call { token ->
         val list = api.duplicateLocations(token).getJSONArray("pairs")
         (0 until list.length()).map { i ->
@@ -104,8 +116,9 @@ class AdminRepository(private val api: FieldArcheryApi, private val accounts: Ac
                 b = p.getJSONObject("b").toLocation(),
                 distanceMetres = if (p.isNull("distanceMetres")) null else p.getInt("distanceMetres"),
                 reasons = (0 until reasons.length()).map { reasons.getString(it) },
+                settled = p.optString("settled").takeIf { it.isNotBlank() && it != "null" },
             )
-        }.also { accounts.setDuplicateLocations(it.size) }
+        }.also { list -> accounts.setDuplicateLocations(list.count { it.isAlert }) }   // 3.2.54: alerts only
     }
 
     /** The two are different places: stop flagging them. */

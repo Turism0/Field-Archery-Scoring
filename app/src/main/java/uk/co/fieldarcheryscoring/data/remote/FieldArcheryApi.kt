@@ -176,7 +176,7 @@ class FieldArcheryApi(
 
     /** Admins and Owner: { pairs: [ { a: {...}, b: {...}, distanceMetres, reasons: [...] } ] } (distanceMetres null when one has no pin, 3.0) */
     suspend fun duplicateLocations(token: String): JSONObject =
-        request("GET", "/api/admin/locations/duplicates", body = null, token = token)
+        request("GET", "/api/admin/locations/duplicates?all=true", body = null, token = token)   // 3.2.54: approved pairs too
 
     /** Admins and Owner: the two are different places; stop flagging them. */
     suspend fun approveLocationPair(token: String, aId: String, bId: String) {

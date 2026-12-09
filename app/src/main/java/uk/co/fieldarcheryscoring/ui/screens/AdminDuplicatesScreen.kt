@@ -51,6 +51,8 @@ import java.util.Locale
  * Admin → Possible duplicates: pairs of locations within a quarter mile of each other, or with the
  * same or a similar name. Merge one into the other, or approve them as different places so they stop
  * being flagged. Pull down to refresh.
+ * 3.2.54 (Pete): pairs already said to be different places (by the private location's archer, or by an Admin) aren't
+ * alerts any more, but stay listed below the alerts so they can still be merged later.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -112,12 +114,13 @@ fun AdminDuplicatesScreen(vm: AdminDuplicatesViewModel, onBack: () -> Unit) {
                         }
                     }
                     is Load.Ready -> {
-                        if (p.value.isEmpty()) {
+                        val (alerts, settled) = p.value.partition { it.isAlert }
+                        if (alerts.isEmpty()) {
                             item(key = "none") {
                                 Text("Nothing to check. All locations look distinct.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
-                        items(p.value, key = { it.a.id + it.b.id }) { pair ->
+                        items(alerts, key = { it.a.id + it.b.id }) { pair ->
                             PairCard(
                                 pair = pair,
                                 busy = busy,
@@ -125,6 +128,23 @@ fun AdminDuplicatesScreen(vm: AdminDuplicatesViewModel, onBack: () -> Unit) {
                                 onMergeBIntoA = { confirmMerge = pair.b to pair.a },
                                 onApprove = { vm.approve(pair) },
                             )
+                        }
+                        if (settled.isNotEmpty()) {
+                            item(key = "settled") {
+                                SectionCard(
+                                    title = "Said to be different places",
+                                    subtitle = "These aren't flagged any more, but you can still merge them if they turn out to be the same place.",
+                                ) {}
+                            }
+                            items(settled, key = { "s" + it.a.id + it.b.id }) { pair ->
+                                PairCard(
+                                    pair = pair,
+                                    busy = busy,
+                                    onMergeAIntoB = { confirmMerge = pair.a to pair.b },
+                                    onMergeBIntoA = { confirmMerge = pair.b to pair.a },
+                                    onApprove = { vm.approve(pair) },
+                                )
+                            }
                         }
                     }
                 }
@@ -159,9 +179,25 @@ private fun PairCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        // 3.2.54: answered pairs aren't highlighted.
+        colors = CardDefaults.cardColors(
+            containerColor = if (pair.isAlert) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surface,
+        ),
+        border = if (pair.isAlert) null else CardDefaults.outlinedCardBorder(),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            when (pair.settled) {
+                "archer" -> Text(
+                    "The archer says these are different places",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                "admin" -> Text(
+                    "Approved as different places",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Text(
                 pair.reasons.joinToString(" · ") {
                     when (it) {
@@ -172,7 +208,7 @@ private fun PairCard(
                     }
                 } + " · " + (pair.distanceMetres?.let { distance(it) + " apart" } ?: "one has no map pin"),
                 style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
+                color = if (pair.isAlert) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             LocationLine(pair.a)
             HorizontalDivider()
@@ -190,8 +226,11 @@ private fun PairCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            FilledTonalButton(onClick = onApprove, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                Text("Different places – stop flagging")
+            // An Admin-approved pair has nothing left to approve; one the archer answered can be agreed with.
+            if (pair.settled != "admin") {
+                FilledTonalButton(onClick = onApprove, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (pair.settled == "archer") "Agree – different places" else "Different places – stop flagging")
+                }
             }
         }
     }

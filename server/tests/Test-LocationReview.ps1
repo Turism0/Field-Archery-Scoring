@@ -151,8 +151,41 @@ try {
     Expect "Admin merges A's private Home into the club (a flagged clash)" ($r.Status -eq 200 -and $r.Body.roundsMoved -eq 1) "($($r.Status) $($r.Body.roundsMoved) $($r.Body.message))"
     $r = Call GET "/api/rounds/$round" -Token $A.Token
     Expect "A's round is now at the club" ($r.Body.locationId -eq $club -and $r.Body.locationName -eq "zz_test Club $tag") "($($r.Body.locationName))"
-    $r = Call POST "/api/admin/locations/$bHome/merge" @{ intoId = $club } -Token $admin
-    Expect "B's private Home (approved, so no longer a clash) can't be merged" ($r.Status -eq 404) "($($r.Status))"
+    # 3.2.54 (Pete): an approved pair isn't an alert, but stays listed (lower down) with ?all=true so it can be merged later.
+    $r = Call GET '/api/admin/locations/duplicates' -Token $admin
+    $old = @($r.Body.pairs | Where-Object { @($_.a.locationId, $_.b.locationId) -contains $bHome -and @($_.a.locationId, $_.b.locationId) -contains $club })
+    Expect "the approved pair is left out for older apps (no all=true)" ($old.Count -eq 0)
+    $r = Call GET '/api/admin/locations/duplicates?all=true' -Token $admin
+    $all = @($r.Body.pairs)
+    $appr = @($all | Where-Object { @($_.a.locationId, $_.b.locationId) -contains $bHome -and @($_.a.locationId, $_.b.locationId) -contains $club })[0]
+    Expect "...but listed with all=true, settled 'admin' (3.2.54)" ($appr -and $appr.settled -eq 'admin') "($($appr | ConvertTo-Json -Compress -Depth 4))"
+    $seenSettled = $false; $inOrder = $true
+    foreach ($pr in $all) { if ($pr.settled) { $seenSettled = $true } elseif ($seenSettled) { $inOrder = $false } }
+    Expect '...below every alert' $inOrder
+
+    # --- 3.2.54 (Pete): the archer says their private location is a different place ---------------------
+    $r = Call POST '/api/locations' @{ name = "zz_test Shed $tag"; latitude = $lat + 0.0003; longitude = $lon; isPrivate = $true } -Token $A.Token
+    $shed = $r.Body.locationId
+    Expect 'A names a private Shed next to the club' ($r.Status -eq 201) "($($r.Status) $($r.Body.message))"
+    $r = Call GET '/api/admin/locations/duplicates?all=true' -Token $admin
+    $sp = @($r.Body.pairs | Where-Object { @($_.a.locationId, $_.b.locationId) -contains $shed -and @($_.a.locationId, $_.b.locationId) -contains $club })[0]
+    Expect "...it's an alert for Admins" ($sp -and $null -eq $sp.settled) "($($sp.settled))"
+    $countBefore = (Call GET '/api/me' -Token $admin).Body.duplicateLocations
+    $r = Call POST "/api/locations/$shed/not-same" @{ publicIds = @($club) } -Token $A.Token
+    Expect 'A says the Shed and the club are different places' ($r.Status -eq 204) "($($r.Status))"
+    $r = Call GET '/api/admin/locations/duplicates?all=true' -Token $admin
+    $sp = @($r.Body.pairs | Where-Object { @($_.a.locationId, $_.b.locationId) -contains $shed -and @($_.a.locationId, $_.b.locationId) -contains $club })[0]
+    Expect "...Admins still see it, marked settled 'archer'" ($sp -and $sp.settled -eq 'archer') "($($sp.settled))"
+    $countAfter = (Call GET '/api/me' -Token $admin).Body.duplicateLocations
+    Expect "...but it isn't counted as an alert any more" ($countAfter -eq $countBefore - 1) "(was $countBefore, now $countAfter)"
+    $r = Call GET '/api/admin/locations/duplicates' -Token $admin
+    Expect '...older apps still list it' (@($r.Body.pairs | Where-Object { @($_.a.locationId, $_.b.locationId) -contains $shed -and @($_.a.locationId, $_.b.locationId) -contains $club }).Count -eq 1)
+    $r = Call POST '/api/admin/locations/duplicates/approve' @{ aId = $shed; bId = $club } -Token $admin
+    $agreed = Call GET '/api/admin/locations/duplicates?all=true' -Token $admin
+    $sp = @($agreed.Body.pairs | Where-Object { @($_.a.locationId, $_.b.locationId) -contains $shed -and @($_.a.locationId, $_.b.locationId) -contains $club })[0]
+    Expect "an Admin can agree: now settled 'admin'" ($r.Status -eq 204 -and $sp.settled -eq 'admin') "($($r.Status) $($sp.settled))"
+    $r = Call POST "/api/admin/locations/$shed/merge" @{ intoId = $club } -Token $admin
+    Expect '...and can still merge it later' ($r.Status -eq 200) "($($r.Status) $($r.Body.message))"
 
     # --- Approving public pairs (similar names far apart) ------------------------------------------------
     $r = Call POST '/api/locations' @{ name = "zz_test Bowmen of Thorn$tag"; latitude = $lat + 0.09; longitude = $lon } -Token $A.Token
@@ -186,6 +219,8 @@ try {
     $far = $r.Body.locationId
     $r = Call POST '/api/admin/locations/duplicates/approve' @{ aId = $bHome; bId = $far } -Token $admin
     Expect "a private location can't be approved against one it doesn't clash with" ($r.Status -eq 404) "($($r.Status))"
+    $r = Call POST "/api/admin/locations/$bHome/merge" @{ intoId = $club } -Token $admin
+    Expect "B's private Home (approved as different) can still be merged (3.2.54)" ($r.Status -eq 200) "($($r.Status) $($r.Body.message))"
 
     # --- Only the creator can make a location private -------------------------------------------------
     $r = Call PUT "/api/admin/locations/$s2" @{ name = "zz_test Thorn$tag Archers"; isPrivate = $true } -Token $admin

@@ -4,6 +4,10 @@ Android app for scoring field archery rounds (Big Game and Woodsman). Works full
 
 **Stack:** Kotlin, Jetpack Compose (Material 3), Room (SQLite), Navigation Compose, WorkManager, osmdroid (OpenStreetMap). minSdk 26, targetSdk 36, compileSdk 36. AGP 9.5.2 (built-in Kotlin 2.4), Gradle 9.6, KSP 2.3, Room 2.8.
 
+## Version 3.2.54
+
+- **3.2.54 (API, app and web app; no SQL): duplicate locations the archer has answered (Pete).** When an archer says their private location is a different place from a similar public one, Admins and the Owner still see the pair under Possible duplicates, marked "The archer says these are different places", but it no longer counts towards the red alert number and isn't highlighted. It sits below the alerts in a "Said to be different places" section, with "Agree – different places" to approve it. Pairs an Admin has approved as different places now stay in that section too (marked "Approved as different places") instead of disappearing, and an Admin can still merge either kind later. API: `GET /api/admin/locations/duplicates?all=true` adds the approved pairs, and every pair has `settled` (null, `archer` or `admin`); without `all=true` older apps get the list as before. `/api/me` duplicateLocations counts alerts only. An Admin-approved private location can now be merged. Tests: Test-LocationReview.
+
 ## Version 3.2.53
 
 - **3.2.53 (app and web app; nothing changed in the API apart from its version; no SQL needed for the app): year drop-down on the champs pages (Pete).** On a championship's page the year is chosen from a drop-down (All years, then each year) instead of a button for every year.

@@ -44,6 +44,8 @@ namespace FieldArcheryApi.Locations;
 ///   PUT  /api/admin/locations/{id}   { name, isPrivate? } → { locationId, name }; 409 name_taken
 ///   GET  /api/admin/locations/duplicates          → { pairs: [{ a, b, distanceMetres, reasons: [nearby|same_name|similar_name] }] }
 ///                                                    (API 3.0: distanceMetres null when either has no pin; then names only)
+///                                                    (3.2.54: each pair has settled null|archer|admin; ?all=true adds the
+///                                                    Admin-approved pairs, which an Admin can still merge)
 ///   POST /api/admin/locations/duplicates/approve { aId, bId } → 204: different places, stop flagging them
 ///   POST /api/admin/locations/{id}/merge { intoId } → { locationId, name, roundsMoved }: the duplicate's rounds move to intoId
 ///   (3.2.32) GET  /api/locations/{id}/merge-targets → { locations: [{ locationId, name, isPrivate, distanceMetres, reasons }] }:
@@ -714,17 +716,21 @@ public static class LocationEndpoints
     }
 
     /// <summary>
-    /// Possible duplicates for Admins: pairs nearby or with the same / a similar name, not yet approved. A private
-    /// location appears (with its name) only when it clashes with a public one (2.0.17).
+    /// Possible duplicates for Admins: pairs nearby or with the same / a similar name. A private location appears (with
+    /// its name) only when it clashes with a public one (2.0.17).
+    /// 3.2.54 (Pete): ?all=true (apps 3.2.54+) also lists the pairs an Admin approved, and every pair says settled: null
+    /// (an alert), "archer" (the archer said it's a different place) or "admin" (approved), alerts first. Without it
+    /// (older apps, which count the list for their badge) it's as before: approved pairs left out.
     /// </summary>
-    private static async Task<IResult> Duplicates(ClaimsPrincipal user, Db db, IConfiguration config, CancellationToken ct)
+    private static async Task<IResult> Duplicates(bool? all, ClaimsPrincipal user, Db db, IConfiguration config, CancellationToken ct)
     {
         if (!user.IsAdmin()) return NotAdmin();
         await using var conn = await db.OpenAsync(ct);
-        var pairs = await DuplicateFinder.FindAsync(conn, Catchment(config), ct);
+        var pairs = (await DuplicateFinder.FindAsync(conn, Catchment(config), ct))
+            .Where(p => all == true || p.Settled != DuplicateFinder.SettledByAdmin);
         return Results.Ok(new
         {
-            pairs = pairs.Select(p => new { a = Summary(p.A), b = Summary(p.B), p.DistanceMetres, p.Reasons }),
+            pairs = pairs.Select(p => new { a = Summary(p.A), b = Summary(p.B), p.DistanceMetres, p.Reasons, p.Settled }),
         });
 
         static object Summary(DuplicateFinder.Loc l) => new
@@ -759,9 +765,12 @@ public static class LocationEndpoints
         return Results.NoContent();
     }
 
-    /// <summary>For /api/me: how many possible duplicates are waiting for an Admin.</summary>
+    /// <summary>
+    /// For /api/me: how many possible duplicates are waiting for an Admin. 3.2.54 (Pete): pairs the archer or an Admin
+    /// said are different places don't count.
+    /// </summary>
     public static async Task<int> DuplicateCountAsync(SqlConnection conn, IConfiguration config, CancellationToken ct) =>
-        (await DuplicateFinder.FindAsync(conn, Catchment(config), ct)).Count;
+        (await DuplicateFinder.FindAsync(conn, Catchment(config), ct)).Count(p => p.Settled is null);
 
     /// <summary>The live location an id now stands for (following merges), or null if unknown.</summary>
     public static async Task<(Guid LocationId, string Name)?> CurrentAsync(
