@@ -112,7 +112,7 @@ types.Mappings[".webmanifest"] = "application/manifest+json";
 // 2.6.03 (Pete): the website's public address is Web:PublicHost; the apps keep using the API's address. Pages opened at
 // the old address (Web:RedirectFrom) go to the new one: the web app's pages, /privacy and /delete-account (GET only, so
 // the apps and form posts are never redirected). The web app's files aren't redirected either, so a copy installed at
-// the old address can still update (and then tells you about the new address). / on the public address opens the app.
+// the old address can still update (and then tells you about the new address). / on the public address is the home page.
 var publicHost = app.Configuration["Web:PublicHost"];
 var redirectFrom = app.Configuration.GetSection("Web:RedirectFrom").Get<string[]>() ?? [];
 if (!string.IsNullOrWhiteSpace(publicHost))
@@ -122,11 +122,10 @@ if (!string.IsNullOrWhiteSpace(publicHost))
         var host = ctx.Request.Host.Host;
         var path = ctx.Request.Path.Value ?? "/";
         var isGet = HttpMethods.IsGet(ctx.Request.Method) || HttpMethods.IsHead(ctx.Request.Method);
+        // 3.2.55 (Pete): / on the public address is the website's home page (wwwroot/home.html: what the app is, Google
+        // Play, the iPhone web app), so archers find it on Google. It used to go straight to the web app at /app/.
         if (isGet && string.Equals(host, publicHost, StringComparison.OrdinalIgnoreCase) && path == "/")
-        {
-            ctx.Response.Redirect("/app/");
-            return;
-        }
+            ctx.Request.Path = "/home.html";
         var page = path is "/privacy" or "/delete-account" or "/app" or "/app/" ||
                    (path.StartsWith("/app/", StringComparison.OrdinalIgnoreCase) && (!Path.HasExtension(path) || path.EndsWith(".html", StringComparison.OrdinalIgnoreCase)));
         if (isGet && page && redirectFrom.Any(h => string.Equals(h, host, StringComparison.OrdinalIgnoreCase)))
@@ -165,6 +164,23 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapGet("/", () => Results.Text($"Field Archery Scoring API {ApiInfo.Version}"));
+
+// 3.2.55 (Pete): search engines. The public address lists its pages (the home page, privacy policy, the web app); the
+// API's own address asks not to be indexed at all.
+app.MapGet("/robots.txt", (HttpContext ctx) =>
+{
+    var isPublic = !string.IsNullOrWhiteSpace(publicHost) && string.Equals(ctx.Request.Host.Host, publicHost, StringComparison.OrdinalIgnoreCase);
+    return Results.Text(isPublic
+        ? $"User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /delete-account\nSitemap: https://{publicHost}/sitemap.xml\n"
+        : "User-agent: *\nDisallow: /\n", "text/plain");
+});
+app.MapGet("/sitemap.xml", () =>
+{
+    var site = $"https://{(string.IsNullOrWhiteSpace(publicHost) ? "fieldarcheryscoring.fnurble.co.uk" : publicHost)}";
+    var urls = new[] { "/", "/app/", "/privacy" }.Select(u => $"  <url><loc>{site}{u}</loc></url>");
+    return Results.Text("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n" +
+        string.Join("\n", urls) + "\n</urlset>\n", "application/xml");
+});
 
 // Proves the API is running and can reach SQL Server on Mimir.
 // Errors are logged (Windows Event Log, Application) but not shown to callers.
@@ -223,5 +239,5 @@ app.Run();
 // 3.2.15: every API change must keep older apps working; see docs/API_COMPATIBILITY.md and run server/tests/Test-OldApps.ps1.
 static class ApiInfo
 {
-    public const string Version = "3.2.54";
+    public const string Version = "3.2.55";
 }

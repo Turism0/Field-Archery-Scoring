@@ -107,6 +107,8 @@ fun SystemScreen(vm: JsonPageViewModel, onBack: () -> Unit) = JsonPage("System",
         item {
             InfoCard("Versions", listOf(
                 "API" to j.optString("apiVersion"),
+                ".NET" to j.optString("dotnetVersion").ifBlank { "–" },   // 3.2.55
+                "Server OS" to j.optString("os").ifBlank { "–" },
                 "Database schema" to "${j.optString("schemaVersion")} (needs ${j.optInt("requiredSchema")})",
                 "SQL Server" to j.optString("sqlServerVersion"),
             ), warn = !schemaOk)

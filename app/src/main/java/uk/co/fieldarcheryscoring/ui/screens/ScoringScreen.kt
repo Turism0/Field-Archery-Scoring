@@ -848,8 +848,9 @@ fun TakeOverDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
 }
 
 /**
- * 3.2.50 (Pete): the host's phone hasn't been in touch with the server for 30 seconds. Every Android phone in the group
- * is asked; the first to take over becomes the host (the server only lets one). Shared with the lobby.
+ * 3.2.50 (Pete): the host's phone hasn't been in touch with the server for 30 seconds (10 minutes for a web-app host
+ * whose screen locked, 3.2.51; 3.2.55: so the text just says "for a while"). Every Android phone in the group is
+ * asked; the first to take over becomes the host (the server only lets one). Shared with the lobby.
  */
 @Composable
 fun HostGoneDialog(hostName: String?, onTakeOver: () -> Unit, onDismiss: () -> Unit) {
@@ -858,7 +859,7 @@ fun HostGoneDialog(hostName: String?, onTakeOver: () -> Unit, onDismiss: () -> U
         title = { Text("The host's phone has gone quiet") },
         text = {
             Text(
-                "${hostName ?: "The host"}'s phone hasn't been in touch for 30 seconds. If it's stopped working, take " +
+                "${hostName ?: "The host"}'s phone hasn't been in touch for a while. If it's stopped working, take " +
                     "over as host so the group can carry on: the first phone to take over becomes the host. The host " +
                     "can join again with the code on any phone to get their card back.",
             )

@@ -121,7 +121,7 @@ fun LocationMapScreen(
     onChampResults: (champs: String) -> Unit = {},
 ) {
     val movingVenue = venueChamps != null && venueYear != null
-    val venueTitle = if (movingVenue) "${uk.co.fieldarcheryscoring.data.Championships.champsName(venueChamps!!)} $venueYear" else null
+    val venueTitle = if (movingVenue) "${uk.co.fieldarcheryscoring.data.Championships.champsName(venueChamps)} $venueYear" else null
     /** Putting something where the archer taps: a name-only location, a location being moved, or a venue pin. */
     val placingOne = placeId != null || movingVenue
     val signedIn by vm.signedIn.collectAsStateWithLifecycle()
@@ -376,7 +376,7 @@ fun LocationMapScreen(
             title = { Text("Move it here?") },
             text = { Text("Move the pin for $venueTitle to the point you tapped?") },
             confirmButton = {
-                TextButton(onClick = { vm.moveVenuePin(venueChamps!!, venueYear!!, point.first, point.second) { newAt = null; onPlaced() } }) {
+                TextButton(onClick = { vm.moveVenuePin(venueChamps, venueYear, point.first, point.second) { newAt = null; onPlaced() } }) {
                     Text("Move it here")
                 }
             },

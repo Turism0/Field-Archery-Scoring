@@ -207,7 +207,7 @@ class LocationRepository(
                 if (champs != null && year != null && fixLat != null && fixLon != null) {
                     try {
                         val json = call { token -> api.placeChampionshipPin(token, champs, year, fixLat, fixLon) }
-                        json.optJSONObject("venue")?.let { championships?.putVenue(ChampionshipStore.parseVenue(it)) }
+                        json.optJSONObject("venue")?.let { championships.putVenue(ChampionshipStore.parseVenue(it)) }
                     } catch (e: ApiException) {
                         // No signal or refused: the venue's pin can be set another time.
                     }

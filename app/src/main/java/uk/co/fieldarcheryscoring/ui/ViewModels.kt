@@ -2006,8 +2006,8 @@ class NewRoundViewModel(
                 _location.update { l ->
                     val fill = !l.manual && nearest != null
                     l.copy(finding = false, nearby = list, offline = offline,
-                        id = if (fill) nearest!!.id else l.id, name = if (fill) nearest!!.name else l.name,
-                        distanceMetres = if (fill) nearest!!.distanceMetres else l.distanceMetres, auto = fill || l.auto)
+                        id = if (fill) nearest.id else l.id, name = if (fill) nearest.name else l.name,
+                        distanceMetres = if (fill) nearest.distanceMetres else l.distanceMetres, auto = fill || l.auto)
                 }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e

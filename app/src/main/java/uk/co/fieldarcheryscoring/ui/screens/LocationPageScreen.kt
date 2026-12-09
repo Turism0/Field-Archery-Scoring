@@ -307,7 +307,7 @@ fun LocationPageScreen(
                                 ChampionshipCard(
                                     years = data.location.years, year = champYear, canSetVenue = data.location.canSetVenue,
                                     onYear = vm::setYear,
-                                    onMovePin = { y -> data.location.championship?.let { onMoveVenuePin(it, y) } },
+                                    onMovePin = { y -> onMoveVenuePin(data.location.championship, y) },
                                     onEditVenue = { y -> venueFor = ChampYearEdit(y?.year, y?.venueLocationId, y?.venueName, y?.rounds ?: 0) },
                                 )
                             }

@@ -4,6 +4,14 @@ Android app for scoring field archery rounds (Big Game and Woodsman). Works full
 
 **Stack:** Kotlin, Jetpack Compose (Material 3), Room (SQLite), Navigation Compose, WorkManager, osmdroid (OpenStreetMap). minSdk 26, targetSdk 36, compileSdk 36. AGP 9.5.2 (built-in Kotlin 2.4), Gradle 9.6, KSP 2.3, Room 2.8.
 
+## Version 3.2.55
+
+- **3.2.55 (API, app and web app; no SQL): a public home page, and small fixes (Pete).**
+  - **Home page:** https://fieldarcheryscoring.fnurble.co.uk/ is now a home page (`wwwroot/home.html`, pictures in `wwwroot/site/`) instead of going straight to the web app, so archers can find the app on Google: what it does, a Google Play button, how to use the web app on an iPhone (Safari → Share → Add to Home Screen) and on a computer, questions, and links to the privacy policy and account deletion. The screenshots use made-up demo rounds. The web app stays at /app/ (installed copies are unaffected). `/robots.txt` and `/sitemap.xml` are served by the API (the API's own address asks not to be indexed). Search tags: title, description, canonical, Open Graph picture (the Play feature graphic) and schema.org SoftwareApplication data.
+  - **Google Search Console (Pete):** add a Domain property for `fieldarcheryscoring.fnurble.co.uk`, add the TXT record it gives you in Cloudflare DNS, Verify, then Sitemaps → submit `https://fieldarcheryscoring.fnurble.co.uk/sitemap.xml` and URL inspection → Request indexing for the home page.
+  - **System tile:** shows the .NET runtime the API is running on and the server's OS (`dotnetVersion`, `os` in `GET /api/admin/system`).
+  - **Android:** the "host's phone has gone quiet" popup says "for a while" instead of always "30 seconds" (a web-app host whose screen locked gets 10 minutes). Build warnings fixed.
+
 ## Version 3.2.54
 
 - **3.2.54 (API, app and web app; no SQL): duplicate locations the archer has answered (Pete).** When an archer says their private location is a different place from a similar public one, Admins and the Owner still see the pair under Possible duplicates, marked "The archer says these are different places", but it no longer counts towards the red alert number and isn't highlighted. It sits below the alerts in a "Said to be different places" section, with "Agree – different places" to approve it. Pairs an Admin has approved as different places now stay in that section too (marked "Approved as different places") instead of disappearing, and an Admin can still merge either kind later. API: `GET /api/admin/locations/duplicates?all=true` adds the approved pairs, and every pair has `settled` (null, `archer` or `admin`); without `all=true` older apps get the list as before. `/api/me` duplicateLocations counts alerts only. An Admin-approved private location can now be merged. Tests: Test-LocationReview.

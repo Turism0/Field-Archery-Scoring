@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Field Archery Scoring – NFAS Big Game and Woodsman scoring app</title>
+<meta name="description" content="Free app for scoring NFAS Big Game and Woodsman field archery rounds on your phone, target by target, with or without signal. Live groups, stats, personal bests and handicaps. Android on Google Play; iPhone via the web app.">
+<link rel="canonical" href="https://fieldarcheryscoring.fnurble.co.uk/">
+<meta name="theme-color" content="#2e5d34">
+<link rel="icon" href="/site/icon.svg" type="image/svg+xml">
+<link rel="icon" href="/site/icon-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="/site/apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Field Archery Scoring">
+<meta property="og:title" content="Field Archery Scoring – score NFAS rounds on your phone">
+<meta property="og:description" content="Score NFAS Big Game and Woodsman rounds target by target, on your own or as a live group, with or without signal. Free, no ads.">
+<meta property="og:url" content="https://fieldarcheryscoring.fnurble.co.uk/">
+<meta property="og:image" content="https://fieldarcheryscoring.fnurble.co.uk/site/share.png">
+<meta property="og:image:width" content="1024">
+<meta property="og:image:height" content="500">
+<meta name="twitter:card" content="summary_large_image">
+<!-- 3.2.55 (Pete): the public home page, so archers find the app on Google. Data for search engines only (never run). -->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Field Archery Scoring",
+  "applicationCategory": "SportsApplication",
+  "operatingSystem": "Android, iOS (web app), any modern browser",
+  "description": "Score NFAS Big Game and Woodsman field archery rounds on your phone, target by target, with or without signal: on your own or as a live group, with scorecards, stats, personal bests and handicaps.",
+  "url": "https://fieldarcheryscoring.fnurble.co.uk/",
+  "downloadUrl": "https://play.google.com/store/apps/details?id=uk.co.fieldarcheryscoring",
+  "image": "https://fieldarcheryscoring.fnurble.co.uk/site/share.png",
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "GBP" }
+}
+</script>
+<style>
+  :root { --green: #2e5d34; --green-dark: #1f4224; --soft: #e3eedf; --bg: #f4f7f1; --cream: #f3dcc4; --text: #1d2a1f; --sub: #4c5a4e; --red: #8e3a2f; }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--text); background: var(--bg); line-height: 1.55; }
+  a { color: var(--green); }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+  header.hero { background: var(--green); color: #fff; padding: 56px 0 64px; }
+  .hero .wrap { display: grid; grid-template-columns: 1.2fr 1fr; gap: 40px; align-items: center; }
+  .brand { display: flex; align-items: center; gap: 12px; font-weight: 600; font-size: 1.05rem; opacity: .95; }
+  .brand img { width: 40px; height: 40px; border-radius: 10px; }
+  h1 { font-size: clamp(2rem, 4.5vw, 3.1rem); line-height: 1.12; margin: 18px 0 16px; }
+  .lead { font-size: 1.15rem; color: #e6f0e4; margin: 0 0 28px; max-width: 34em; }
+  .buttons { display: flex; flex-wrap: wrap; gap: 12px; }
+  .btn { display: inline-flex; align-items: center; gap: 10px; padding: 13px 20px; border-radius: 999px; font-weight: 600; text-decoration: none; font-size: 1rem; }
+  .btn.play { background: #fff; color: var(--green-dark); }
+  .btn.ios { background: var(--cream); color: var(--green-dark); }
+  .btn.web { border: 2px solid #cfe3cb; color: #fff; }
+  .btn small { display: block; font-weight: 500; font-size: .78rem; opacity: .8; }
+  .hero .phone { justify-self: center; }
+  .phone img { width: 270px; max-width: 70vw; border-radius: 28px; border: 8px solid #13281a; box-shadow: 0 18px 40px rgba(0,0,0,.35); display: block; }
+  .note { font-size: .9rem; color: #d6e6d3; margin-top: 18px; }
+  section { padding: 56px 0; }
+  section.alt { background: #fff; }
+  h2 { font-size: clamp(1.5rem, 3vw, 2rem); margin: 0 0 12px; color: var(--green-dark); }
+  .intro { color: var(--sub); max-width: 46em; margin: 0 0 28px; font-size: 1.05rem; }
+  .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+  .feature { background: var(--soft); border-radius: 18px; padding: 20px; }
+  .feature h3 { margin: 0 0 6px; font-size: 1.08rem; }
+  .feature p { margin: 0; color: var(--sub); }
+  .shots { display: flex; gap: 18px; overflow-x: auto; padding: 6px 4px 18px; scroll-snap-type: x mandatory; }
+  .shots figure { margin: 0; flex: 0 0 auto; scroll-snap-align: start; text-align: center; }
+  .shots img { width: 216px; height: auto; border-radius: 22px; border: 6px solid #13281a; display: block; }
+  .shots figcaption { color: var(--sub); font-size: .9rem; margin-top: 8px; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  .card { background: #fff; border-radius: 18px; padding: 24px; box-shadow: 0 1px 0 rgba(0,0,0,.05); }
+  section.alt .card { background: var(--bg); }
+  .card h3 { margin-top: 0; color: var(--green-dark); }
+  ol.steps { padding-left: 1.3em; margin: 0 0 12px; }
+  ol.steps li { margin: 6px 0; }
+  .muted { color: var(--sub); }
+  details { background: var(--soft); border-radius: 14px; padding: 14px 18px; margin: 10px 0; }
+  details summary { font-weight: 600; cursor: pointer; }
+  details p { margin: 10px 0 0; color: var(--sub); }
+  footer { background: #13281a; color: #c9d8c6; padding: 32px 0; font-size: .92rem; }
+  footer a { color: #fff; }
+  footer .links { display: flex; flex-wrap: wrap; gap: 18px; margin-bottom: 12px; }
+  @media (max-width: 760px) {
+    .hero .wrap, .cols { grid-template-columns: 1fr; }
+    header.hero { padding: 36px 0 44px; }
+    .hero .phone { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <div>
+      <div class="brand"><img src="/site/icon-192.png" alt="" width="40" height="40">Field Archery Scoring</div>
+      <h1>Score NFAS field archery rounds on your phone</h1>
+      <p class="lead">Big Game and Woodsman rounds, target by target, with or without signal. Score on your own or as a live
+        group, then see your scorecards, personal bests, trends and handicap. Free, with no ads.</p>
+      <div class="buttons">
+        <a class="btn play" href="https://play.google.com/store/apps/details?id=uk.co.fieldarcheryscoring">
+          <span>▶</span><span>Get it on Google Play<small>Android phones</small></span></a>
+        <a class="btn ios" href="#iphone"><span>📱</span><span>On an iPhone?<small>Use the web app</small></span></a>
+        <a class="btn web" href="/app/"><span>⌂</span><span>Open the web app<small>Any phone or computer</small></span></a>
+      </div>
+      <p class="note">Not affiliated with or endorsed by the National Field Archery Society (NFAS).</p>
+    </div>
+    <div class="phone"><img src="/site/scoring.webp" alt="Scoring a Big Game target: inner kill, kill and wound buttons for each arrow" width="432" height="758"></div>
+  </div>
+</header>
+
+<section>
+  <div class="wrap">
+    <h2>Everything for a day on the course</h2>
+    <p class="intro">Made by a field archer for NFAS rounds: the scoring follows the Big Game and Woodsman rules, including
+      predator/prey and fan targets, so the totals are always right.</p>
+    <div class="features">
+      <div class="feature"><h3>Score as you go</h3><p>Tap the arrow and the hit for each target. Running total, average per animal and what's still possible are always on screen.</p></div>
+      <div class="feature"><h3>No signal? No problem</h3><p>Scoring works fully offline in the woods. Rounds back up to the server when you're back in signal.</p></div>
+      <div class="feature"><h3>Live groups</h3><p>Every archer scores on their own phone, joined by a code or QR. Double scoring only saves a score when both scorers agree. On Android, phones share scores directly when there's no signal.</p></div>
+      <div class="feature"><h3>Stats and personal bests</h3><p>Scorecards, history, personal bests per bow style, trends, season summaries and analysis of every arrow.</p></div>
+      <div class="feature"><h3>Handicaps</h3><p>A personal handicap and class multipliers worked out from years of NFAS Nationals and 3D Championships results, so every bow style compares fairly.</p></div>
+      <div class="feature"><h3>Shoot locations</h3><p>Your location is found by GPS. See a map of courses and your averages at each, plus the weather for each round shot at a mapped location.</p></div>
+      <div class="feature"><h3>Friends</h3><p>See friends' finished scorecards, and accept rounds a friend scored for you in a group.</p></div>
+      <div class="feature"><h3>Private by design</h3><p>An account is optional and needs no email. Your real name and date of birth never leave your phone.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="alt">
+  <div class="wrap">
+    <h2>A look inside</h2>
+    <p class="intro">Screenshots with made-up demo rounds.</p>
+    <div class="shots">
+      <figure><img src="/site/scoring.webp" alt="Scoring a target" width="432" height="758" loading="lazy"><figcaption>Scoring a target</figcaption></figure>
+      <figure><img src="/site/scorecard.webp" alt="A finished scorecard with a personal best" width="432" height="758" loading="lazy"><figcaption>Scorecard and personal best</figcaption></figure>
+      <figure><img src="/site/trends.webp" alt="Average per animal over the year" width="432" height="758" loading="lazy"><figcaption>Trends over the season</figcaption></figure>
+      <figure><img src="/site/history.webp" alt="Score history" width="432" height="758" loading="lazy"><figcaption>Score history</figcaption></figure>
+      <figure><img src="/site/home.webp" alt="The home screen" width="432" height="758" loading="lazy"><figcaption>Home</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section id="get">
+  <div class="wrap">
+    <h2>Get the app</h2>
+    <div class="cols">
+      <div class="card">
+        <h3>Android</h3>
+        <p>Install <b>Field Archery Scoring</b> from Google Play. It's free, with no ads and no in-app purchases.</p>
+        <p><a class="btn play" style="border:2px solid var(--green)" href="https://play.google.com/store/apps/details?id=uk.co.fieldarcheryscoring">▶ Get it on Google Play</a></p>
+        <p class="muted">Needs Android 8 or later.</p>
+      </div>
+      <div class="card" id="iphone">
+        <h3>iPhone and iPad</h3>
+        <p>There's no App Store app. Use the <b>web app</b> instead: it does nearly everything the Android app does and
+          works offline once it's added to your Home Screen.</p>
+        <ol class="steps">
+          <li>Open <a href="/app/">fieldarcheryscoring.fnurble.co.uk/app</a> in <b>Safari</b>.</li>
+          <li>Tap <b>Share</b> (the square with an arrow pointing up).</li>
+          <li>Scroll down and tap <b>Add to Home Screen</b>, then <b>Add</b>.</li>
+          <li>Open it from the new icon. It runs full screen like an app, and scores with no signal.</li>
+        </ol>
+        <p class="muted">The difference: in a live group, an iPhone shares scores through the server, so it needs some
+          signal (Android phones can also share directly with each other). It can host a group where the signal is good.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="alt">
+  <div class="wrap">
+    <h2>On a computer</h2>
+    <p class="intro">Open the <a href="/app/">web app</a> in any browser on a laptop or desktop to type in rounds from paper
+      scorecards, tidy up past rounds and shoot locations, and look through your stats and friends' scorecards on a big
+      screen. Sign in with the same account and everything syncs with your phone.</p>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>Questions</h2>
+    <details><summary>Does it cost anything?</summary><p>No. It's free, with no ads and no in-app purchases.</p></details>
+    <details><summary>Do I need an account?</summary><p>No. Scoring works without one. An account (just a username and password, no email) backs your rounds up, keeps your phone and the web app in step, and lets you use friends, live groups and shoot locations.</p></details>
+    <details><summary>Which rounds can I score?</summary><p>NFAS Big Game rounds (including predator/prey and fan targets) and NFAS Woodsman rounds, of any number of targets, starting from any peg.</p></details>
+    <details><summary>Does it work without signal?</summary><p>Yes. Scoring works fully offline, and rounds back up when you're next in signal. On Android, a live group carries on with no signal by sharing scores between phones over Bluetooth and Wi-Fi.</p></details>
+    <details><summary>What happens to my data?</summary><p>Only what's needed to back up your rounds is kept on the server; your real name and date of birth stay on your phone. See the <a href="/privacy">privacy policy</a>. You can <a href="/delete-account">delete your account</a> at any time.</p></details>
+    <details><summary>Is this an official NFAS app?</summary><p>No. It's an independent app for NFAS rounds, not affiliated with or endorsed by the National Field Archery Society.</p></details>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <div class="links">
+      <a href="https://play.google.com/store/apps/details?id=uk.co.fieldarcheryscoring">Google Play</a>
+      <a href="/app/">Web app</a>
+      <a href="/privacy">Privacy policy</a>
+      <a href="/delete-account">Delete your account</a>
+      <a href="mailto:fieldarcheryscoring@gmail.com">fieldarcheryscoring@gmail.com</a>
+    </div>
+    <div>Field Archery Scoring. Not affiliated with or endorsed by the National Field Archery Society (NFAS).
+      Google Play is a trademark of Google LLC.</div>
+  </div>
+</footer>
+
+</body>
+</html>

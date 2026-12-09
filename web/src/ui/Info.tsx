@@ -22,7 +22,7 @@ export function SystemPage() {
       const upText = `${Math.floor(up / 864e5)} d ${Math.floor(up / 36e5) % 24} h ${Math.floor(up / 6e4) % 60} min`
       return <>
         <Card title="Versions" cls={j.schemaOk === false ? 'err' : ''}><Rows rows={[
-          ['API', j.apiVersion], ['Database schema', `${j.schemaVersion} (needs ${j.requiredSchema})`], ['SQL Server', j.sqlServerVersion ?? '–']]} /></Card>
+          ['API', j.apiVersion], ['.NET', j.dotnetVersion ?? '–'], ['Server OS', j.os ?? '–'], ['Database schema', `${j.schemaVersion} (needs ${j.requiredSchema})`], ['SQL Server', j.sqlServerVersion ?? '–']]} /></Card>
         <Card title="Server"><Rows rows={[
           ['Database answered in', `${j.databaseMs} ms`], ['Server time', when(j.serverTimeUtc)], ['API started', when(j.startedUtc)], ['Up for', upText], ['Your IP (as the rate limits see it)', j.yourIp ?? '–']]} /></Card>
         <Card title="Counts"><Rows rows={[

@@ -130,7 +130,7 @@ class AdminHandicapViewModel(private val repo: HandicapRepository, accountStore:
             _data.value = try {
                 Load.Ready(repo.overview())
             } catch (e: ApiException) {
-                Load.Failed(e.message ?: "Couldn't load the handicap.")
+                Load.Failed(e.message)
             }
             _refreshing.value = false
         }

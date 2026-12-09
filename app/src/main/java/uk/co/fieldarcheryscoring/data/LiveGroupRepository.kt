@@ -709,7 +709,7 @@ class LiveGroupRepository(
     }
 
     /** Keeps going a while after the last screen stops watching (moving between screens shouldn't drop the phones). */
-    private fun release(groupId: String) = synchronized(sessions) {
+    private fun release(groupId: String): Unit = synchronized(sessions) {
         val s = sessions[groupId] ?: return
         s.refs--
         if (s.refs > 0) return

@@ -8,7 +8,7 @@ namespace FieldArcheryApi.Admin;
 
 /// <summary>
 /// 3.2.34 (Pete): the Owner's System tile.
-///   GET /api/admin/system → { apiVersion, schemaVersion, requiredSchema, schemaOk, sqlServerVersion, databaseMs, serverTimeUtc,
+///   GET /api/admin/system → { apiVersion, dotnetVersion (3.2.55), schemaVersion, requiredSchema, schemaOk, sqlServerVersion, databaseMs, serverTimeUtc,
 ///       startedUtc, counts: { archers, activeArchers30d, rounds, finishedRounds, roundsLast7d, publicLocations,
 ///       privateLocations, liveGroups, signedInDevices }, apps: [{ app, lastSeenUtc }], jobs: { resultsCheckedUtc,
 ///       handicapFittedUtc } } – Owner only (403 otherwise).
@@ -49,6 +49,9 @@ public static class SystemEndpoints
         return Results.Ok(new
         {
             apiVersion = ApiInfo.Version,
+            // 3.2.55 (Pete): the .NET runtime the API is running on (e.g. "10.0.1"), and what the OS is.
+            dotnetVersion = Environment.Version.ToString(),
+            os = System.Runtime.InteropServices.RuntimeInformation.OSDescription,
             schemaVersion = schema,
             requiredSchema = SchemaGuard.Required,
             schemaOk = schema >= SchemaGuard.Required,
